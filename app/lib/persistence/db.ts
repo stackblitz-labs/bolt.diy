@@ -19,8 +19,25 @@ export async function openDatabase(): Promise<IDBDatabase | undefined> {
     return undefined;
   }
 
-  return new Promise((resolve) => {
-    const request = indexedDB.open('boltHistory', 2);
+  try {
+    return await openChatDatabase(2).catch((error: DOMException) => {
+      if (error?.name === 'VersionError') {
+        // A newer compatible database already exists. Open it at its current version.
+        return openChatDatabase();
+      }
+
+      throw error;
+    });
+  } catch (error) {
+    logger.error(error);
+
+    return undefined;
+  }
+}
+
+function openChatDatabase(version?: number): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = version === undefined ? indexedDB.open('boltHistory') : indexedDB.open('boltHistory', version);
 
     request.onupgradeneeded = (event: IDBVersionChangeEvent) => {
       const db = (event.target as IDBOpenDBRequest).result;
@@ -41,14 +58,8 @@ export async function openDatabase(): Promise<IDBDatabase | undefined> {
       }
     };
 
-    request.onsuccess = (event: Event) => {
-      resolve((event.target as IDBOpenDBRequest).result);
-    };
-
-    request.onerror = (event: Event) => {
-      resolve(undefined);
-      logger.error((event.target as IDBOpenDBRequest).error);
-    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
 }
 

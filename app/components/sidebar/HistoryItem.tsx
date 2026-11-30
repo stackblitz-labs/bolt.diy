@@ -8,6 +8,7 @@ import { classNames } from '~/utils/classNames';
 
 interface HistoryItemProps {
   item: ChatHistoryItem;
+  activeChatId?: string;
   onDelete?: (event: React.UIEvent) => void;
   onDuplicate?: (id: string) => void;
   exportChat: (id?: string) => void;
@@ -18,6 +19,7 @@ interface HistoryItemProps {
 
 export function HistoryItem({
   item,
+  activeChatId,
   onDelete,
   onDuplicate,
   exportChat,
@@ -26,7 +28,7 @@ export function HistoryItem({
   onToggleSelection,
 }: HistoryItemProps) {
   const { id: urlId } = useParams();
-  const isActiveChat = urlId === item.urlId;
+  const isActiveChat = urlId === item.urlId || activeChatId === item.id;
 
   const { editing, handleChange, handleBlur, handleSubmit, handleKeyDown, currentDescription, toggleEditMode } =
     useEditChatDescription({
@@ -42,9 +44,12 @@ export function HistoryItem({
         e.stopPropagation();
         console.log('Item clicked in selection mode:', item.id);
         onToggleSelection?.(item.id);
+      } else if (isActiveChat && !urlId && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        // The first save can appear in history while the current build is still on the home route.
+        e.preventDefault();
       }
     },
-    [selectionMode, item.id, onToggleSelection],
+    [selectionMode, item.id, onToggleSelection, isActiveChat, urlId],
   );
 
   const handleCheckboxChange = useCallback(() => {
@@ -104,11 +109,7 @@ export function HistoryItem({
           />
         </form>
       ) : (
-        <Link
-          to={`/chat/${item.urlId}`}
-          className="flex w-full relative truncate block"
-          onClick={selectionMode ? handleItemClick : undefined}
-        >
+        <Link to={`/chat/${item.urlId}`} className="flex w-full relative truncate block" onClick={handleItemClick}>
           <WithTooltip tooltip={currentDescription}>
             <span className="truncate pr-24">{currentDescription}</span>
           </WithTooltip>

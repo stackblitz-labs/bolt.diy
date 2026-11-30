@@ -19,7 +19,15 @@ import { DocumentationPanel } from '~/components/ui/DocumentationPanel';
 import { SettingsButton, HelpButton } from '~/components/ui/SettingsButton';
 import { ThemeSwitch } from '~/components/ui/ThemeSwitch';
 import { useSearchFilter } from '~/lib/hooks/useSearchFilter';
-import { db, deleteById, getAll, chatId, type ChatHistoryItem, useChatHistory } from '~/lib/persistence';
+import {
+  db,
+  deleteById,
+  getAll,
+  chatId,
+  getChatHistoryTitle,
+  type ChatHistoryItem,
+  useChatHistory,
+} from '~/lib/persistence';
 import { DEFAULT_AVATAR, profileStore } from '~/lib/stores/profile';
 import { classNames } from '~/utils/classNames';
 import { cubicEasingFn } from '~/utils/easings';
@@ -72,6 +80,7 @@ function CurrentDateTime() {
 
 export const Menu = () => {
   const { duplicateCurrentChat, exportChat } = useChatHistory({ loadHistory: false });
+  const activeChatId = useStore(chatId);
   const menuRef = useRef<HTMLDivElement>(null);
   const [list, setList] = useState<ChatHistoryItem[]>([]);
   const [open, setOpen] = useState(false);
@@ -91,7 +100,11 @@ export const Menu = () => {
   const loadEntries = useCallback(() => {
     if (db) {
       getAll(db)
-        .then((list) => list.filter((item) => item.urlId && item.description))
+        .then((list) =>
+          list
+            .filter((item) => item.messages?.length > 0)
+            .map((item) => ({ ...item, urlId: item.urlId || item.id, description: getChatHistoryTitle(item) })),
+        )
         .then(setList)
         .catch((error) => toast.error(error.message));
     }
@@ -276,7 +289,7 @@ export const Menu = () => {
     if (open) {
       loadEntries();
     }
-  }, [open, loadEntries]);
+  }, [open, loadEntries, activeChatId]);
 
   // Exit selection mode when sidebar is closed
   useEffect(() => {
@@ -453,6 +466,7 @@ export const Menu = () => {
                       <HistoryItem
                         key={item.id}
                         item={item}
+                        activeChatId={activeChatId}
                         exportChat={exportChat}
                         onDelete={(event) => {
                           event.preventDefault();

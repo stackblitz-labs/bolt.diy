@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { UIMessage } from 'ai';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedSnapshot, invalidateChatCache } from './chatCache';
+import { createChatWithNextId } from './db';
 import { getMessageText } from './messageMigration';
 
 const { resetWorkbench, waitForExecutionQueue, setMessages, setSnapshot, mkdir, writeFile, setFiles } = vi.hoisted(
@@ -391,6 +392,33 @@ describe('useChatHistory chat switching', () => {
     );
     expect(navigate).toHaveBeenCalledWith('/chat/3', { replace: true });
     expect(window.location.pathname).toBe('/chat/3');
+  });
+
+  it('preserves the assigned URL when a queued save still uses the initial render callback', async () => {
+    const useChatHistory = await importHook();
+    routeId = undefined;
+    vi.mocked(createChatWithNextId).mockResolvedValueOnce({ id: '3', urlId: 'project-2' });
+
+    const { result } = renderHook(() => useChatHistory());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    const save = result.current.storeMessageHistory;
+
+    const messages: UIMessage[] = [
+      {
+        id: 'opening-prompt',
+        role: 'user',
+        parts: [{ type: 'text', text: '[Model: example]\n\n[Provider: example]\n\nCreate a project' }],
+      },
+    ];
+
+    await act(async () => {
+      await save(messages, true);
+      await save(messages, false);
+    });
+
+    expect(setMessages).toHaveBeenCalledWith({}, '3', messages, 'project-2', 'Create a project', undefined, undefined);
+    expect(navigate).toHaveBeenCalledWith('/chat/project-2', { replace: true });
   });
 
   it('preserves an incoming generation when the home query changes before its route handoff', async () => {
