@@ -121,20 +121,23 @@ describe('PerformanceMonitor', () => {
 
   describe('startMeasurement and endMeasurement', () => {
     it('should measure duration between start and end', () => {
-      PerformanceMonitor.startMeasurement('manual-test');
+      const mark = performance.mark.bind(performance);
+      const markSpy = vi
+        .spyOn(performance, 'mark')
+        .mockImplementationOnce((name) => mark(name, { startTime: 100 }))
+        .mockImplementationOnce((name) => mark(name, { startTime: 110 }));
 
-      // Simulate some work
-      const start = Date.now();
-      while (Date.now() - start < 10) {
-        // wait 10ms
+      try {
+        PerformanceMonitor.startMeasurement('manual-test');
+        PerformanceMonitor.endMeasurement('manual-test');
+      } finally {
+        markSpy.mockRestore();
       }
-
-      PerformanceMonitor.endMeasurement('manual-test');
 
       const events = PerformanceMonitor.getEvents();
       expect(events).toHaveLength(1);
       expect(events[0].journey).toBe('manual-test');
-      expect(events[0].duration).toBeGreaterThanOrEqual(10);
+      expect(events[0].duration).toBe(10);
     });
 
     it('should include metadata in end measurement', () => {

@@ -16,6 +16,7 @@ import { getChatRequestFiles } from '~/lib/common/chatRequestFiles';
 import { STARTER_BUILD_FLAG } from '~/lib/common/starterBuild';
 import { useMessageParser, usePromptEnhancer, useShortcuts } from '~/lib/hooks';
 import { useSettings } from '~/lib/hooks/useSettings';
+import { journeys } from '~/lib/performance/metrics';
 import { description, useChatHistory } from '~/lib/persistence';
 import {
   createMessage,
@@ -169,6 +170,12 @@ export const ChatImpl = memo(
     useShortcuts();
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+      if (textareaRef.current && performance.getEntriesByName('app-launch:interactive', 'measure').length === 0) {
+        journeys.appLaunch.interactive();
+      }
+    }, []);
+
     const hasAppliedInitialMessagesRef = useRef(false);
     const startedRestoredProjectRef = useRef<ProjectCommands>(undefined);
     const hasStoredMessages = initialMessages.length > 0 || archivedMessages.length > 0;

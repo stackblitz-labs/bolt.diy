@@ -3,6 +3,9 @@ import { test, expect, textStream } from './helpers/fixtures';
 test.describe('Code Generation', () => {
   test('renders streamed code in a formatted code block', async ({ readyPage: page }) => {
     const code = 'function add(a, b) {\n  return a + b;\n}';
+    await page.addInitScript(() => {
+      localStorage.setItem('autoSelectTemplate', 'false');
+    });
     await page.route('**/api/chat', (route) =>
       route.fulfill({
         status: 200,
@@ -12,9 +15,7 @@ test.describe('Code Generation', () => {
     );
 
     await page.goto('/');
-    await page.getByRole('button', { name: 'Agent' }).click();
-    await page.getByText('Discuss', { exact: false }).click();
-    const input = page.locator('textarea').first();
+    const input = page.getByRole('textbox', { name: 'How can Bolt help you today?' });
     await input.fill('Write an addition function');
     await input.press('Enter');
 
