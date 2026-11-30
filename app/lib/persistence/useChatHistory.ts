@@ -23,7 +23,7 @@ import { logStore } from '~/lib/stores/logs'; // Import logStore
 import { workbenchStore } from '~/lib/stores/workbench';
 import { webcontainer } from '~/lib/webcontainer';
 import type { ContextAnnotation } from '~/types/context';
-import { WORK_DIR } from '~/utils/constants';
+import { MODEL_REGEX, PROVIDER_REGEX, WORK_DIR } from '~/utils/constants';
 import { detectProjectCommands, type ProjectCommands } from '~/utils/projectCommands';
 
 export interface ChatHistoryItem {
@@ -33,6 +33,17 @@ export interface ChatHistoryItem {
   messages: UIMessage[];
   timestamp: string;
   metadata?: IChatMetadata;
+}
+
+export function getChatHistoryTitle({ description, messages }: Pick<ChatHistoryItem, 'description' | 'messages'>) {
+  if (description?.trim()) {
+    return description;
+  }
+
+  const prompt = messages.find((message) => message.role === 'user' && !hasMessageFlag(message, 'hidden'));
+  const text = prompt ? getMessageText(prompt).replace(MODEL_REGEX, '').replace(PROVIDER_REGEX, '') : '';
+
+  return text.trim().replace(/\s+/g, ' ').slice(0, 100) || 'Untitled chat';
 }
 
 const persistenceEnabled = !import.meta.env.VITE_DISABLE_PERSISTENCE;
@@ -66,7 +77,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
   const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
   const [restoredProject, setRestoredProject] = useState<ProjectCommands>();
   const [ready, setReady] = useState<boolean>(false);
-  const [urlId, setUrlId] = useState<string | undefined>();
+  const chatUrlIdRef = useRef<string | undefined>(undefined);
 
   /*
    * Whether `initialMessages` belong to a different chat than the one that was
@@ -337,8 +348,8 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
             setRestoredProject(restoredProject);
             setInitialMessages(filteredMessages);
 
-            setUrlId(storedMessages.urlId);
-            description.set(storedMessages.description);
+            chatUrlIdRef.current = storedMessages.urlId;
+            description.set(getChatHistoryTitle(storedMessages));
             chatId.set(storedMessages.id);
             chatMetadata.set(storedMessages.metadata);
           } else {
@@ -377,7 +388,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
           setArchivedMessages([]);
           setRestoredProject(undefined);
           setChatChanged(true);
-          setUrlId(undefined);
+          chatUrlIdRef.current = undefined;
           description.set(undefined);
           chatId.set(undefined);
           chatMetadata.set(undefined);
@@ -427,7 +438,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       setArchivedMessages([]);
       setInitialMessages([]);
       setRestoredProject(undefined);
-      setUrlId(undefined);
+      chatUrlIdRef.current = undefined;
       description.set(undefined);
       chatId.set(undefined);
       chatMetadata.set(undefined);
@@ -553,7 +564,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       }
 
       try {
-        await setMessages(db, id, initialMessages, urlId, description.get(), undefined, metadata);
+        await setMessages(db, id, initialMessages, chatUrlIdRef.current, description.get(), undefined, metadata);
         chatMetadata.set(metadata);
       } catch (error) {
         toast.error('Failed to update chat metadata');
@@ -579,11 +590,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
           return;
         }
 
-        let _urlId = urlId;
-
-        if (!urlId && firstArtifact?.id) {
-          _urlId = firstArtifact.id;
-        }
+        let persistedUrlId = chatUrlIdRef.current;
 
         let chatSummary: string | undefined = undefined;
 
@@ -599,8 +606,8 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
           }
         }
 
-        if (!description.get() && firstArtifact?.title) {
-          description.set(firstArtifact?.title);
+        if (!description.get()?.trim()) {
+          description.set(getChatHistoryTitle({ description: firstArtifact?.title, messages }));
         }
 
         // Ensure chatId.get() is used here as well
@@ -614,13 +621,16 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
 
           if (!creationPromise) {
             ownsChatCreation = true;
+
+            const artifactUrlId = firstArtifact?.id;
+
             creationPromise = createChatWithNextId(
               db,
               [...archivedMessages, ...messages],
-              _urlId,
+              artifactUrlId,
               description.get(),
               chatMetadata.get(),
-              Boolean(_urlId),
+              Boolean(artifactUrlId),
             );
             pendingChatCreationRef.current = creationPromise;
           }
@@ -637,23 +647,16 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
             return;
           }
 
-          _urlId = createdChat.urlId;
+          persistedUrlId = createdChat.urlId;
 
           if (ownsChatCreation) {
             const nextId = createdChat.id;
-            _urlId = createdChat.urlId;
 
-            chatId.set(nextId);
-
-            /*
-             * Claimed before navigating: the messages on screen already belong to
-             * this chat, so the re-run that the new route triggers must not be read
-             * as a switch away from it.
-             */
+            // Claim the persisted identity before announcing the new chat or navigating to it.
             loadedChatIdRef.current = nextId;
-            setUrlId(_urlId);
-
-            pendingChatNavigationRef.current = { id: nextId, urlId: _urlId };
+            chatUrlIdRef.current = persistedUrlId;
+            pendingChatNavigationRef.current = createdChat;
+            chatId.set(nextId);
           }
         }
 
@@ -672,7 +675,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
             db,
             finalChatId,
             [...archivedMessages, ...messages],
-            _urlId,
+            persistedUrlId,
             description.get(),
             undefined,
             chatMetadata.get(),
@@ -685,8 +688,8 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
          */
         invalidateChatCache(finalChatId);
 
-        if (urlId) {
-          invalidateChatCache(urlId);
+        if (persistedUrlId) {
+          invalidateChatCache(persistedUrlId);
         }
 
         if (messageHistoryGeneration !== messageHistoryGenerationRef.current) {
@@ -708,8 +711,8 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
           await takeSnapshot(finalChatId, messages[messages.length - 1].id, workbenchStore.files.get(), chatSummary);
           invalidateChatCache(finalChatId);
 
-          if (_urlId) {
-            invalidateChatCache(_urlId);
+          if (persistedUrlId) {
+            invalidateChatCache(persistedUrlId);
           }
         }
 
@@ -754,7 +757,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
         }
       }
     },
-    exportChat: async (id = urlId ?? mixedId ?? chatId.get()) => {
+    exportChat: async (id = chatUrlIdRef.current ?? mixedId ?? chatId.get()) => {
       if (!db || !id) {
         return;
       }

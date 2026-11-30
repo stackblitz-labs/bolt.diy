@@ -355,6 +355,9 @@ export async function streamText(props: {
   });
   const boundedModel =
     forwardedOptions.streamRetries !== undefined ? withAgentStreamDeadlines(selectedModel) : selectedModel;
+
+  let modelRequestStartedAt: number | undefined;
+
   const streamParams = {
     model: onToolCallRetry ? withAgentToolCallRecovery(boundedModel, onToolCallRetry) : boundedModel,
     system: [chatMode === 'build' ? systemPrompt : discussPrompt(), additionalSystemInstructions]
@@ -365,8 +368,19 @@ export async function streamText(props: {
     ...forwardedOptions,
 
     async onChunk(event) {
+      const { type } = event.chunk;
+
+      if (
+        modelRequestStartedAt !== undefined &&
+        (type === 'text-delta' || type === 'reasoning-delta' || type === 'tool-input-delta')
+      ) {
+        const duration = Math.round(performance.now() - modelRequestStartedAt);
+        logger.info(`[PERF] Model first token: ${duration}ms (${provider.name}/${modelDetails.name})`);
+        modelRequestStartedAt = undefined;
+      }
+
       // Record the original SDK error before it is wrapped for the UI stream.
-      if (event.chunk.type === 'error') {
+      if (type === 'error') {
         toSafeStreamErrorMessage(event.chunk.error);
       }
 
@@ -388,6 +402,10 @@ export async function streamText(props: {
       toolCount: Object.keys(forwardedOptions.tools ?? {}).length,
     })}`,
   );
+
+  if (import.meta.env.DEV) {
+    modelRequestStartedAt = performance.now();
+  }
 
   return await _streamText(streamParams);
 }

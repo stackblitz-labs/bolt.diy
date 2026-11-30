@@ -1,6 +1,5 @@
 import { useStore } from '@nanostores/react';
 import tailwindReset from '@unocss/reset/tailwind-compat.css?url';
-import xtermStyles from '@xterm/xterm/css/xterm.css?url';
 import { useEffect } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -17,6 +16,8 @@ const toastAnimation = cssTransition({
   exit: 'animated fadeOutRight',
 });
 
+const interStylesheet = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
+
 export const links: LinksFunction = () => [
   {
     rel: 'icon',
@@ -30,7 +31,6 @@ export const links: LinksFunction = () => [
   { rel: 'stylesheet', href: reactToastifyStyles },
   { rel: 'stylesheet', href: tailwindReset },
   { rel: 'stylesheet', href: globalStyles },
-  { rel: 'stylesheet', href: xtermStyles },
   {
     rel: 'preconnect',
     href: 'https://fonts.googleapis.com',
@@ -42,26 +42,8 @@ export const links: LinksFunction = () => [
   },
   {
     rel: 'preload',
-    href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+    href: interStylesheet,
     as: 'style',
-  },
-  {
-    rel: 'stylesheet',
-    href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
-  },
-  {
-    rel: 'preconnect',
-    href: 'https://unpkg.com',
-  },
-  {
-    rel: 'dns-prefetch',
-    href: 'https://unpkg.com',
-  },
-
-  // Prefetch WebContainer API for faster bootup
-  {
-    rel: 'modulepreload',
-    href: 'https://unpkg.com/@webcontainer/api@1.6.5-internal.2/dist/index.js',
   },
 ];
 
@@ -92,6 +74,18 @@ const inlineThemeCode = stripIndents`
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const theme = useStore(themeStore);
+
+  useEffect(() => {
+    // Apply the preloaded font stylesheet without blocking the first render.
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = interStylesheet;
+    document.head.appendChild(stylesheet);
+
+    return () => {
+      stylesheet.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const mode = theme === 'dark' || theme.startsWith('dark-') ? 'dark' : 'light';
@@ -203,14 +197,6 @@ export default function App() {
       .catch((error) => {
         logStore.logError('Failed to initialize debug logging', error);
       });
-
-    // Mark app as interactive
-    journeys.appLaunch.interactive({
-      theme,
-      performance: {
-        navigation: performance.getEntriesByType('navigation')[0],
-      },
-    });
   }, []);
 
   /*

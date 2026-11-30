@@ -29,6 +29,48 @@ test('sends a structured chat message and displays the streamed assistant reply'
   ).toBe(true);
 });
 
+test('lists and reopens a newly generated chat in a newer history database', async ({ readyPage: page }) => {
+  const prompt = 'Make a simple landing page';
+  const reply = 'The new landing page is ready.';
+  await page.addInitScript(() => {
+    localStorage.setItem('autoSelectTemplate', 'false');
+
+    const request = indexedDB.open('boltHistory', 3);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      const chats = db.createObjectStore('chats', { keyPath: 'id' });
+      chats.createIndex('id', 'id', { unique: true });
+      chats.createIndex('urlId', 'urlId', { unique: true });
+      db.createObjectStore('snapshots', { keyPath: 'chatId' });
+    };
+    request.onsuccess = () => request.result.close();
+  });
+  await page.route('**/api/chat', (route) =>
+    route.fulfill({
+      headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      body: textStream(reply),
+    }),
+  );
+
+  await page.goto('/');
+  await page.getByRole('button', { name: prompt }).click();
+  await expect(page.getByText(reply, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  const chatUrl = page.url();
+
+  await page.mouse.move(1, 120);
+  await page.getByRole('link', { name: 'Start new chat' }).click();
+  await expect(page.getByRole('button', { name: prompt })).toBeVisible();
+  await page.mouse.move(1, 120);
+  await page.getByRole('link', { name: prompt, exact: true }).click();
+
+  await expect(page).toHaveURL(chatUrl);
+  await expect(page.getByText(reply, { exact: true })).toBeVisible();
+  await expect(page.locator('p').filter({ hasText: prompt })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(reply, { exact: true })).toBeVisible();
+});
+
 test('shows the saved transcript when opening and reloading a chat with a project snapshot', async ({
   readyPage: page,
 }) => {
@@ -58,6 +100,14 @@ test('shows the saved transcript when opening and reloading a chat with a projec
                   '<boltAction type="file" filePath="obsolete.txt">old file</boltAction></boltArtifact>',
               },
               { id: 'later-prompt', role: 'user', parts: [{ type: 'text', text: 'Follow-up saved prompt' }] },
+            ],
+          });
+          transaction.objectStore('chats').put({
+            id: '2',
+            timestamp: new Date().toISOString(),
+            messages: [
+              { id: 'older-prompt', role: 'user', content: 'Build my saved portfolio' },
+              { id: 'older-reply', role: 'assistant', content: 'This older conversation was saved.' },
             ],
           });
           transaction.objectStore('snapshots').put({
@@ -108,4 +158,9 @@ test('shows the saved transcript when opening and reloading a chat with a projec
   expect(requestBody).toMatchObject({ chatMode: 'build', agentMode: true });
   expect(requestBody.files).toEqual({});
   await expect(page.getByText('Native agent response', { exact: true })).toBeVisible();
+
+  await page.mouse.move(1, 120);
+  await page.getByRole('link', { name: 'Build my saved portfolio', exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/2$/);
+  await expect(page.getByText('This older conversation was saved.', { exact: true })).toBeVisible();
 });

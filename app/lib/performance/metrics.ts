@@ -31,20 +31,20 @@ class PerformanceMonitor {
   /**
    * Mark the start of a user journey
    */
-  markStart(journey: string, label: string = 'start') {
+  markStart(journey: string, label: string = 'start', startTime?: number) {
     if (!this._enabled) {
       return;
     }
 
     const markName = `${journey}:${label}`;
-    performance.mark(markName);
+    const mark = performance.mark(markName, { startTime });
 
     if (!this._journeyMarks.has(journey)) {
       this._journeyMarks.set(journey, {});
     }
 
     const marks = this._journeyMarks.get(journey)!;
-    marks[label] = performance.now();
+    marks[label] = mark.startTime;
   }
 
   /**
@@ -55,12 +55,9 @@ class PerformanceMonitor {
       return null;
     }
 
-    const endMarkName = `${journey}:${label}`;
-    performance.mark(endMarkName);
-
     const marks = this._journeyMarks.get(journey);
 
-    if (!marks || !marks.start) {
+    if (marks?.start === undefined) {
       console.warn(`[PERF] No start mark found for journey: ${journey}`);
       return null;
     }
@@ -69,9 +66,9 @@ class PerformanceMonitor {
     const measureName = `${journey}:${label}`;
 
     try {
-      performance.measure(measureName, startMarkName, endMarkName);
+      performance.mark(measureName);
 
-      const measure = performance.getEntriesByName(measureName)[0] as PerformanceMeasure;
+      const measure = performance.measure(measureName, startMarkName, measureName);
       const duration = measure.duration;
 
       // Record the metric
@@ -219,7 +216,7 @@ export const journeys = {
    * App Launch Journey: Fresh page load to interactive
    */
   appLaunch: {
-    start: () => performanceMonitor.markStart('app-launch'),
+    start: () => performanceMonitor.markStart('app-launch', 'start', 0),
     htmlParsed: () => performanceMonitor.markStart('app-launch', 'html-parsed'),
     reactHydrated: () => performanceMonitor.markStart('app-launch', 'react-hydrated'),
     interactive: (metadata?: Record<string, any>) => performanceMonitor.markEnd('app-launch', 'interactive', metadata),

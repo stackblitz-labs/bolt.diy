@@ -1,6 +1,5 @@
 import type { WebContainer } from '@webcontainer/api';
-import git, { type GitAuth, type PromiseFsClient } from 'isomorphic-git';
-import http from 'isomorphic-git/http/web';
+import type { GitAuth, PromiseFsClient } from 'isomorphic-git';
 import Cookies from 'js-cookie';
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { toast } from 'react-toastify';
@@ -81,6 +80,11 @@ export function useGit() {
           await new Promise((resolve) => setTimeout(resolve, 1000 * retryCount));
           console.log(`Retrying git clone (attempt ${retryCount + 1})...`);
         }
+
+        const [{ default: git }, { default: http }] = await Promise.all([
+          import('isomorphic-git'),
+          import('isomorphic-git/http/web'),
+        ]);
 
         await git.clone({
           fs,

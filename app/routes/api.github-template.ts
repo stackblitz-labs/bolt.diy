@@ -1,4 +1,11 @@
 import JSZip from 'jszip';
+import { STARTER_TEMPLATES } from '~/utils/constants';
+
+const starterRepositories = new Set(STARTER_TEMPLATES.map(({ githubRepo }) => githubRepo));
+
+function canIncludeTemplateFile(path: string, size: number) {
+  return size < 100_000 || /(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/.test(path);
+}
 
 function decodeTextFile(bytes: Uint8Array): string | null {
   /*
@@ -107,18 +114,7 @@ async function fetchRepoContentsCloudflare(repo: string, githubToken?: string) {
       return false;
     }
 
-    // Allow lock files even if they're large
-    const isLockFile =
-      item.path.endsWith('package-lock.json') ||
-      item.path.endsWith('yarn.lock') ||
-      item.path.endsWith('pnpm-lock.yaml');
-
-    // For non-lock files, limit size to 100KB
-    if (!isLockFile && item.size >= 100000) {
-      return false;
-    }
-
-    return true;
+    return canIncludeTemplateFile(item.path, item.size);
   });
 
   // Fetch file contents in batches to avoid overwhelming the API
@@ -264,33 +260,72 @@ async function fetchRepoContentsBranchArchive(repo: string) {
       throw new Error(`Failed to fetch ${branch} branch archive: ${response.status}`);
     }
 
-    const zip = await JSZip.loadAsync(await response.arrayBuffer());
-
-    const rootFolder = Object.keys(zip.files)
-      .find((path) => path.includes('/'))
-      ?.split('/')[0];
-
-    if (!rootFolder) {
-      throw new Error(`The ${branch} branch archive for ${repo} is empty`);
-    }
-
-    const files = await Promise.all(
-      Object.entries(zip.files).map(async ([filename, entry]) => {
-        if (entry.dir || !filename.startsWith(`${rootFolder}/`)) {
-          return null;
-        }
-
-        const path = filename.slice(rootFolder.length + 1);
-        const content = decodeTextFile(await entry.async('uint8array'));
-
-        return content === null ? null : { name: path.split('/').pop() || '', path, content };
-      }),
-    );
-
-    return files.filter((file) => file !== null);
+    return readBranchArchive(response);
   }
 
   throw new Error(`No main or master branch archive found for ${repo}`);
+}
+
+async function readBranchArchive(response: Response, limitFileSizes = false) {
+  const zip = await JSZip.loadAsync(await response.arrayBuffer());
+
+  const rootFolder = Object.keys(zip.files)
+    .find((path) => path.includes('/'))
+    ?.split('/')[0];
+
+  if (!rootFolder) {
+    throw new Error('The branch archive is empty');
+  }
+
+  const files = await Promise.all(
+    Object.entries(zip.files).map(async ([filename, entry]) => {
+      if (entry.dir || !filename.startsWith(`${rootFolder}/`)) {
+        return null;
+      }
+
+      const path = filename.slice(rootFolder.length + 1);
+      const bytes = await entry.async('uint8array');
+
+      if (limitFileSizes && !canIncludeTemplateFile(path, bytes.length)) {
+        return null;
+      }
+
+      const content = decodeTextFile(bytes);
+
+      return content === null ? null : { name: path.split('/').pop() || '', path, content };
+    }),
+  );
+
+  return files.filter((file) => file !== null);
+}
+
+async function fetchCloudflareTemplate(repo: string, githubToken: string | undefined) {
+  if (starterRepositories.has(repo)) {
+    try {
+      // HEAD resolves to the default branch in one public GitHub request.
+      const response = await fetch(`https://codeload.github.com/${repo}/zip/HEAD`);
+
+      if (response.ok) {
+        const files = await readBranchArchive(response, true);
+
+        if (files.length > 0) {
+          return files;
+        }
+      }
+    } catch (error) {
+      console.warn('Failed to load the starter archive, falling back to the GitHub API:', error);
+    }
+  }
+
+  try {
+    return await fetchRepoContentsCloudflare(repo, githubToken);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('GitHub API rate limit exceeded')) {
+      throw error;
+    }
+
+    return fetchRepoContentsBranchArchive(repo);
+  }
 }
 
 export async function loader({ request, context }: { request: Request; context: any }) {
@@ -306,21 +341,9 @@ export async function loader({ request, context }: { request: Request; context: 
     const githubToken =
       context?.cloudflare?.env?.GITHUB_TOKEN || process.env.GITHUB_TOKEN || process.env.VITE_GITHUB_ACCESS_TOKEN;
 
-    let fileList;
-
-    if (isCloudflareEnvironment(context)) {
-      try {
-        fileList = await fetchRepoContentsCloudflare(repo, githubToken);
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.includes('GitHub API rate limit exceeded')) {
-          throw error;
-        }
-
-        fileList = await fetchRepoContentsBranchArchive(repo);
-      }
-    } else {
-      fileList = await fetchRepoContentsZip(repo, githubToken);
-    }
+    const fileList = isCloudflareEnvironment(context)
+      ? await fetchCloudflareTemplate(repo, githubToken)
+      : await fetchRepoContentsZip(repo, githubToken);
 
     // Filter out Git metadata for both methods
     const filteredFiles = fileList.filter((file: any) => file.path !== '.git' && !file.path.startsWith('.git/'));

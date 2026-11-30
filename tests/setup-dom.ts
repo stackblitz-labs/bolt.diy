@@ -8,6 +8,7 @@
 
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
+import { performance as nodePerformance } from 'node:perf_hooks';
 import { afterEach, vi } from 'vitest';
 
 // Shiki streams its compressed Wasm through Blob.stream(), which jsdom lacks.
@@ -107,13 +108,16 @@ global.requestAnimationFrame = vi.fn((callback) => {
 
 global.cancelAnimationFrame = vi.fn();
 
-// Mock performance.mark and performance.measure
+// jsdom has a clock but does not implement User Timing marks and measures.
 if (typeof performance !== 'undefined') {
-  performance.mark = vi.fn();
-  performance.measure = vi.fn();
-  performance.clearMarks = vi.fn();
-  performance.clearMeasures = vi.fn();
-  performance.getEntriesByName = vi.fn(() => [{ duration: 10 } as any]);
+  if (typeof performance.mark !== 'function') {
+    performance.mark = (name, options) =>
+      nodePerformance.mark(name, { ...options, startTime: options?.startTime ?? performance.now() });
+    performance.measure = nodePerformance.measure.bind(nodePerformance);
+    performance.clearMarks = nodePerformance.clearMarks.bind(nodePerformance);
+    performance.clearMeasures = nodePerformance.clearMeasures.bind(nodePerformance);
+    performance.getEntriesByName = nodePerformance.getEntriesByName.bind(nodePerformance);
+  }
   performance.getEntriesByType = vi.fn(() => [
     {
       fetchStart: 0,

@@ -1,7 +1,5 @@
-import { Octokit, type RestEndpointMethodTypes } from '@octokit/rest';
-import fileSaver from 'file-saver';
+import type { RestEndpointMethodTypes } from '@octokit/rest';
 import Cookies from 'js-cookie';
-import JSZip from 'jszip';
 import { atom, map, type MapStore, type ReadableAtom, type WritableAtom } from 'nanostores';
 import { EditorStore } from './editor';
 import { FilesStore, type FileMap } from './files';
@@ -18,8 +16,6 @@ import { extractRelativePath } from '~/utils/diff';
 import { createScopedLogger } from '~/utils/logger';
 import { path } from '~/utils/path';
 import { unreachable } from '~/utils/unreachable';
-
-const { saveAs } = fileSaver;
 
 const logger = createScopedLogger('WorkbenchStore');
 
@@ -907,8 +903,9 @@ export class WorkbenchStore {
   }
 
   async downloadZip() {
-    const zip = new JSZip();
     const files = this.files.get();
+    const [zipModule, fileSaverModule] = await Promise.all([import('jszip'), import('file-saver')]);
+    const zip = new zipModule.default();
 
     // Get the project name from the description input, or use a default name
     const projectName = (description.value ?? 'project').toLocaleLowerCase().split(' ').join('_');
@@ -941,7 +938,7 @@ export class WorkbenchStore {
 
     // Generate the zip file and save it
     const content = await zip.generateAsync({ type: 'blob' });
-    saveAs(content, `${uniqueProjectName}.zip`);
+    fileSaverModule.default.saveAs(content, `${uniqueProjectName}.zip`);
   }
 
   async syncFiles(targetHandle: FileSystemDirectoryHandle) {
@@ -1004,7 +1001,8 @@ export class WorkbenchStore {
 
       if (isGitHub) {
         // Initialize Octokit with the auth token
-        const octokit = new Octokit({ auth: authToken });
+        const octokitModule = await import('@octokit/rest');
+        const octokit = new octokitModule.Octokit({ auth: authToken });
 
         // Check if the repository already exists before creating it
         let repo: RestEndpointMethodTypes['repos']['get']['response']['data'];

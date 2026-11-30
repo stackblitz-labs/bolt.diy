@@ -4,7 +4,6 @@ import { toast } from 'react-toastify';
 import { Button } from '~/components/ui/Button';
 import { logStore } from '~/lib/stores/logs';
 import { classNames } from '~/utils/classNames';
-import { createChatFromZip } from '~/utils/zipImport';
 
 interface ImportZipButtonProps {
   className?: string;
@@ -27,6 +26,7 @@ export const ImportZipButton: React.FC<ImportZipButtonProps> = ({ className, imp
     const loadingToast = toast.loading(`Importing ${file.name}…`);
 
     try {
+      const { createChatFromZip } = await import('~/utils/zipImport');
       const result = await createChatFromZip(file);
 
       if (result.skippedBinary > 0) {
