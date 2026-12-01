@@ -9,6 +9,7 @@ import { searchWithRipgrep } from './ripgrepClient';
 import { chatId } from '~/lib/persistence/useChatHistory';
 import { workbenchStore } from '~/lib/stores/workbench';
 import { webcontainer } from '~/lib/webcontainer';
+import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 import { WORK_DIR } from '~/utils/constants';
 import { path } from '~/utils/path';
 import type { ProjectCommands } from '~/utils/projectCommands';
@@ -758,6 +759,8 @@ export async function createProjectMcpBridge() {
            * spawn's cwd is relative to the WebContainer project root. Passing
            * wc.workdir as an absolute cwd fails with ENOENT; the default is the project.
            */
+          markWorkspaceUsed(wc);
+
           const process = await wc.spawn('/bin/jsh', ['-c', command]);
 
           try {

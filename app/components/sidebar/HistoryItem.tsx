@@ -1,16 +1,18 @@
 import { forwardRef, type ForwardedRef, useCallback } from 'react';
 import { Link, useParams } from 'react-router';
+import { loadTranscript } from '~/components/chat/load-transcript';
 import { Checkbox } from '~/components/ui/Checkbox';
 import WithTooltip from '~/components/ui/Tooltip';
 import { useEditChatDescription } from '~/lib/hooks';
-import { db, prefetchChat, type ChatHistoryItem } from '~/lib/persistence';
+import { db, prefetchChat, type ChatHistoryEntry } from '~/lib/persistence';
 import { classNames } from '~/utils/classNames';
 
 interface HistoryItemProps {
-  item: ChatHistoryItem;
+  item: ChatHistoryEntry;
   activeChatId?: string;
   onDelete?: (event: React.UIEvent) => void;
   onDuplicate?: (id: string) => void;
+  onOpen?: () => void;
   exportChat: (id?: string) => void;
   selectionMode?: boolean;
   isSelected?: boolean;
@@ -22,13 +24,22 @@ export function HistoryItem({
   activeChatId,
   onDelete,
   onDuplicate,
+  onOpen,
   exportChat,
   selectionMode = false,
   isSelected = false,
   onToggleSelection,
 }: HistoryItemProps) {
   const { id: urlId } = useParams();
+  const chatPath = `/chat/${item.urlId}`;
   const isActiveChat = urlId === item.urlId || activeChatId === item.id;
+
+  const prefetch = () => {
+    if (!selectionMode && !isActiveChat) {
+      prefetchChat(db, item.urlId || item.id, item.id);
+      void loadTranscript().catch(() => undefined);
+    }
+  };
 
   const { editing, handleChange, handleBlur, handleSubmit, handleKeyDown, currentDescription, toggleEditMode } =
     useEditChatDescription({
@@ -44,12 +55,16 @@ export function HistoryItem({
         e.stopPropagation();
         console.log('Item clicked in selection mode:', item.id);
         onToggleSelection?.(item.id);
-      } else if (isActiveChat && !urlId && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-        // The first save can appear in history while the current build is still on the home route.
-        e.preventDefault();
+      } else if (e.button === 0 && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        if (isActiveChat && !urlId) {
+          // The first save can appear in history while the current build is still on the home route.
+          e.preventDefault();
+        } else {
+          onOpen?.();
+        }
       }
     },
-    [selectionMode, item.id, onToggleSelection, isActiveChat, urlId],
+    [selectionMode, item.id, onToggleSelection, isActiveChat, urlId, onOpen],
   );
 
   const handleCheckboxChange = useCallback(() => {
@@ -78,7 +93,7 @@ export function HistoryItem({
         { 'cursor-pointer': selectionMode },
       )}
       onClick={selectionMode ? handleItemClick : undefined}
-      onMouseEnter={() => prefetchChat(db, item.urlId || item.id)}
+      onMouseEnter={prefetch}
     >
       {selectionMode && (
         <div className="flex items-center mr-2" onClick={(e) => e.stopPropagation()}>
@@ -109,7 +124,12 @@ export function HistoryItem({
           />
         </form>
       ) : (
-        <Link to={`/chat/${item.urlId}`} className="flex w-full relative truncate block" onClick={handleItemClick}>
+        <Link
+          to={chatPath}
+          className="flex w-full relative truncate block"
+          onClick={handleItemClick}
+          onFocus={prefetch}
+        >
           <WithTooltip tooltip={currentDescription}>
             <span className="truncate pr-24">{currentDescription}</span>
           </WithTooltip>

@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react';
 import { lazy, Suspense } from 'react';
 import { ClientOnly } from 'remix-utils/client-only';
+import { transcriptModule } from '~/components/chat/load-transcript';
 import { ChatDescription } from '~/lib/persistence/ChatDescription.client';
 import { chatStore } from '~/lib/stores/chat';
 import { classNames } from '~/utils/classNames';
@@ -11,6 +12,7 @@ const HeaderActionButtons = lazy(() =>
 
 export function Header() {
   const chat = useStore(chatStore);
+  const { component: Transcript, failed: transcriptFailed } = useStore(transcriptModule);
 
   return (
     <header
@@ -32,15 +34,15 @@ export function Header() {
           <span className="flex-1 px-4 truncate text-center text-bolt-elements-textPrimary">
             <ClientOnly>{() => <ChatDescription />}</ClientOnly>
           </span>
-          <ClientOnly>
-            {() => (
-              <div className="">
+          {(Transcript || transcriptFailed) && (
+            <ClientOnly>
+              {() => (
                 <Suspense fallback={null}>
                   <HeaderActionButtons chatStarted={chat.started} />
                 </Suspense>
-              </div>
-            )}
-          </ClientOnly>
+              )}
+            </ClientOnly>
+          )}
         </>
       )}
     </header>

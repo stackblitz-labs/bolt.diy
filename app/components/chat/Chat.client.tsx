@@ -7,7 +7,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'react-toastify';
 import { BaseChat } from './BaseChat';
+import { loadTranscript } from './load-transcript';
 import { shouldContinueAfterToolResults } from './toolActivity';
+import { Menu } from '~/components/sidebar/Menu.client';
 import type { ElementInfo } from '~/components/workbench/Inspector';
 import { API_KEYS_UPDATED_EVENT, type ApiKeysUpdatedDetail } from '~/lib/api/apiKeys';
 import { removeSecureCookie, setSecureCookie } from '~/lib/api/secure-cookies';
@@ -82,6 +84,7 @@ export function Chat() {
 
   const {
     ready,
+    openingSavedChat,
     initialMessages,
     archivedMessages,
     restoredProject,
@@ -92,12 +95,20 @@ export function Chat() {
   } = useChatHistory();
 
   const title = useStore(description);
+
+  useEffect(() => {
+    if (openingSavedChat) {
+      void loadTranscript().catch(() => undefined);
+    }
+  }, [openingSavedChat]);
+
   useEffect(() => {
     workbenchStore.setReloadedMessages(initialMessages.map((m) => m.id));
   }, [initialMessages]);
 
   return (
     <>
+      <Menu />
       {ready ? (
         <ChatImpl
           description={title}
@@ -109,8 +120,12 @@ export function Chat() {
           storeMessageHistory={storeMessageHistory}
           importChat={importChat}
         />
+      ) : openingSavedChat ? (
+        <div className="grid h-full place-items-center text-sm text-bolt-elements-textSecondary">
+          <span role="status">Opening chat…</span>
+        </div>
       ) : (
-        <BaseChat />
+        <BaseChat showSidebar={false} />
       )}
     </>
   );
@@ -1249,6 +1264,8 @@ export const ChatImpl = memo(
 
     return (
       <BaseChat
+        showSidebar={false}
+        isSavedChat={hasStoredMessages}
         ref={animationScope}
         textareaRef={textareaRef}
         input={input}

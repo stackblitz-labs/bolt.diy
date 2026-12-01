@@ -1,6 +1,7 @@
 import type { WebContainer } from '@webcontainer/api';
 import { atom, map, type MapStore } from 'nanostores';
 import type { ActionCallbackData } from './message-parser';
+import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 import type { ActionAlert, BoltAction, DeployAlert, FileHistory, SupabaseAction, SupabaseAlert } from '~/types/actions';
 import { createScopedLogger } from '~/utils/logger';
 import { path as nodePath } from '~/utils/path';
@@ -381,6 +382,8 @@ export class ActionRunner {
     // remove trailing slashes
     folder = folder.replace(/\/+$/g, '');
 
+    markWorkspaceUsed(webcontainer);
+
     if (folder !== '.') {
       try {
         await webcontainer.fs.mkdir(folder, { recursive: true });
@@ -454,6 +457,8 @@ export class ActionRunner {
     const webcontainer = await this.#webcontainer;
 
     // Create a new terminal specifically for the build
+    markWorkspaceUsed(webcontainer);
+
     const buildProcess = await webcontainer.spawn('npm', ['run', 'build']);
 
     let output = '';

@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react';
+import { atom } from 'nanostores';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
@@ -6,8 +7,11 @@ import {
   db,
   description as descriptionStore,
   getMessages,
+  invalidateChatCache,
   updateChatDescription,
 } from '~/lib/persistence';
+
+const noActiveChat = atom<string | undefined>(undefined);
 
 interface EditChatDescriptionOptions {
   initialDescription?: string;
@@ -44,15 +48,11 @@ export function useEditChatDescription({
   customChatId,
   syncWithGlobalStore,
 }: EditChatDescriptionOptions): EditChatDescriptionHook {
-  const chatIdFromStore = useStore(chatIdStore);
+  const chatIdFromStore = useStore(customChatId ? noActiveChat : chatIdStore);
+  const chatId = customChatId || chatIdFromStore;
   const [editing, setEditing] = useState(false);
   const [currentDescription, setCurrentDescription] = useState(initialDescription);
 
-  const [chatId, setChatId] = useState<string>();
-
-  useEffect(() => {
-    setChatId(customChatId || chatIdFromStore);
-  }, [customChatId, chatIdFromStore]);
   useEffect(() => {
     setCurrentDescription(initialDescription);
   }, [initialDescription]);
@@ -129,6 +129,7 @@ export function useEditChatDescription({
         }
 
         await updateChatDescription(db, chatId, currentDescription);
+        invalidateChatCache();
 
         if (syncWithGlobalStore) {
           descriptionStore.set(currentDescription);

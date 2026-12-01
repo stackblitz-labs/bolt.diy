@@ -129,7 +129,13 @@ export const CodeBlock = memo(
             </button>
           )}
         </div>
-        <div dangerouslySetInnerHTML={{ __html: sanitizeCodeHtml(html ?? '') }}></div>
+        {html === undefined ? (
+          <pre className="shiki">
+            <code>{code}</code>
+          </pre>
+        ) : (
+          <div dangerouslySetInnerHTML={{ __html: sanitizeCodeHtml(html) }} />
+        )}
       </div>
     );
   },

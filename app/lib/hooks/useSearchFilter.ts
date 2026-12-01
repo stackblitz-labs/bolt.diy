@@ -1,10 +1,10 @@
 import { useState, useMemo, useCallback } from 'react';
-import type { ChatHistoryItem } from '~/lib/persistence';
+import type { ChatHistoryEntry } from '~/lib/persistence';
 import { debounce } from '~/utils/debounce';
 
 interface UseSearchFilterOptions {
-  items: ChatHistoryItem[];
-  searchFields?: (keyof ChatHistoryItem)[];
+  items: ChatHistoryEntry[];
+  searchFields?: (keyof ChatHistoryEntry)[];
   debounceMs?: number;
 }
 

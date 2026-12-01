@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import type { UIMessage } from 'ai';
+import { computed } from 'nanostores';
 import React, { lazy, Suspense, type RefCallback, useEffect, useState } from 'react';
 import { ClientOnly } from 'remix-utils/client-only';
 import { getApiKeysFromCookies } from './APIKeyManager';
@@ -13,6 +14,7 @@ import type { DisplayMessage } from './Messages.client';
 import ProgressCompilation from './ProgressCompilation';
 import StarterTemplates from './StarterTemplates';
 import { ToolApprovalTray } from './ToolApprovalTray';
+import { loadTranscript, transcriptModule } from './load-transcript';
 import { ExamplePrompts } from '~/components/chat/ExamplePrompts';
 import { ImportFolderButton } from '~/components/chat/ImportFolderButton';
 import { ImportZipButton } from '~/components/chat/ImportZipButton';
@@ -27,7 +29,6 @@ const LazyWorkbench = lazy(() =>
   import('~/components/workbench/Workbench.client').then((m) => ({ default: m.Workbench })),
 );
 
-const LazyMessages = lazy(() => import('./Messages.client').then((module) => ({ default: module.Messages })));
 import { StickToBottom, useStickToBottomContext } from '~/lib/hooks';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import { expoUrlAtom } from '~/lib/stores/qrCodeStore';
@@ -41,12 +42,19 @@ import { PROVIDER_LIST } from '~/utils/constants';
 
 const TEXTAREA_MIN_HEIGHT = 76;
 
+const hasWorkbenchContent = computed(
+  [workbenchStore.files, workbenchStore.artifacts],
+  (files, artifacts) => Object.keys(files).length > 0 || Object.keys(artifacts).length > 0,
+);
+
 interface BaseChatProps {
   textareaRef?: React.RefObject<HTMLTextAreaElement | null> | undefined;
   messageRef?: RefCallback<HTMLDivElement> | undefined;
   scrollRef?: RefCallback<HTMLDivElement> | undefined;
   showChat?: boolean;
   chatStarted?: boolean;
+  showSidebar?: boolean;
+  isSavedChat?: boolean;
   isStreaming?: boolean;
   onStreamingChange?: (streaming: boolean) => void;
   messages?: DisplayMessage[];
@@ -95,6 +103,8 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
       textareaRef,
       showChat = true,
       chatStarted = false,
+      showSidebar = true,
+      isSavedChat = false,
       isStreaming = false,
       onStreamingChange,
       model,
@@ -151,7 +161,17 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
 
     const expoUrl = useStore(expoUrlAtom);
     const showWorkbench = useStore(workbenchStore.showWorkbench);
+    const workbenchHasContent = useStore(hasWorkbenchContent);
+    const [requestedWorkbench, setRequestedWorkbench] = useState(false);
+    const shouldLoadWorkbench = !isSavedChat || requestedWorkbench || workbenchHasContent || !showChat;
     const [qrModalOpen, setQrModalOpen] = useState(false);
+    const { component: Transcript, failed: transcriptError } = useStore(transcriptModule);
+
+    useEffect(() => {
+      if (chatStarted) {
+        void loadTranscript().catch((error) => console.error('Failed to load chat transcript', error));
+      }
+    }, [chatStarted]);
 
     useEffect(() => {
       if (expoUrl) {
@@ -381,9 +401,14 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
         className={classNames(styles.BaseChat, 'relative flex h-full w-full overflow-hidden')}
         data-chat-visible={showChat}
       >
-        <ClientOnly>{() => <Menu />}</ClientOnly>
-        {chatStarted && showChat && !showWorkbench && (
-          <WorkbenchReopenButton onClick={() => workbenchStore.showWorkbench.set(true)} />
+        {showSidebar && <ClientOnly>{() => <Menu />}</ClientOnly>}
+        {chatStarted && showChat && (!showWorkbench || !shouldLoadWorkbench) && (
+          <WorkbenchReopenButton
+            onClick={() => {
+              setRequestedWorkbench(true);
+              workbenchStore.showWorkbench.set(true);
+            }}
+          />
         )}
         <div className="flex flex-col lg:flex-row overflow-y-auto w-full h-full">
           <div className={classNames(styles.Chat, 'flex flex-col flex-grow lg:min-w-[var(--chat-min-width)] h-full')}>
@@ -401,30 +426,32 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
               className={classNames('pt-6 px-2 sm:px-6 relative', {
                 'h-full flex flex-col modern-scrollbar': chatStarted,
               })}
-              resize="smooth"
-              initial="smooth"
+              resize={isSavedChat && !isStreaming ? 'instant' : 'smooth'}
+              initial={isSavedChat ? 'instant' : 'smooth'}
             >
               <StickToBottom.Content className="flex flex-col gap-4 relative ">
-                <ClientOnly>
-                  {() => {
-                    return chatStarted ? (
-                      <Suspense fallback={null}>
-                        <LazyMessages
-                          className="flex flex-col w-full flex-1 max-w-chat pb-4 mx-auto z-1"
-                          messages={messages}
-                          archivedMessages={archivedMessages}
-                          isStreaming={isStreaming}
-                          append={append}
-                          chatMode={chatMode}
-                          setChatMode={setChatMode}
-                          provider={provider}
-                          model={model}
-                          addToolResult={addToolOutput}
-                        />
-                      </Suspense>
-                    ) : null;
-                  }}
-                </ClientOnly>
+                {chatStarted && Transcript && (
+                  <Transcript
+                    className="flex flex-col w-full flex-1 max-w-chat pb-4 mx-auto z-1"
+                    messages={messages}
+                    archivedMessages={archivedMessages}
+                    isStreaming={isStreaming}
+                    append={append}
+                    chatMode={chatMode}
+                    setChatMode={setChatMode}
+                    provider={provider}
+                    model={model}
+                    addToolResult={addToolOutput}
+                  />
+                )}
+                {chatStarted && !Transcript && (
+                  <p
+                    role={transcriptError ? 'alert' : 'status'}
+                    className="mx-auto text-sm text-bolt-elements-textSecondary"
+                  >
+                    {transcriptError ? 'Couldn’t load the transcript.' : 'Loading transcript…'}
+                  </p>
+                )}
                 <ScrollToBottom />
               </StickToBottom.Content>
               <div
@@ -537,7 +564,7 @@ export const BaseChat = React.forwardRef<HTMLDivElement, BaseChatProps>(
               </div>
             </div>
           </div>
-          {chatStarted && (
+          {chatStarted && shouldLoadWorkbench && (Transcript || transcriptError) && (
             <ClientOnly>
               {() => (
                 <Suspense fallback={null}>

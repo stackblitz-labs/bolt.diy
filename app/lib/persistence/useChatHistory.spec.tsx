@@ -6,17 +6,14 @@ import { getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatWithNextId } from './db';
 import { getMessageText } from './messageMigration';
 
-const { resetWorkbench, waitForExecutionQueue, setMessages, setSnapshot, mkdir, writeFile, setFiles } = vi.hoisted(
-  () => ({
-    resetWorkbench: vi.fn(async (): Promise<void> => undefined),
-    waitForExecutionQueue: vi.fn(async () => undefined),
-    setMessages: vi.fn(async () => undefined),
-    setSnapshot: vi.fn(async () => undefined),
-    mkdir: vi.fn(async () => undefined),
-    writeFile: vi.fn(async () => undefined),
-    setFiles: vi.fn(),
-  }),
-);
+const { resetWorkbench, waitForExecutionQueue, setMessages, setSnapshot, mount, setFiles } = vi.hoisted(() => ({
+  resetWorkbench: vi.fn(async (): Promise<void> => undefined),
+  waitForExecutionQueue: vi.fn(async () => undefined),
+  setMessages: vi.fn(async () => undefined),
+  setSnapshot: vi.fn(async () => undefined),
+  mount: vi.fn(async () => undefined),
+  setFiles: vi.fn(),
+}));
 
 /*
  * `~/lib/stores/workbench` and `~/lib/webcontainer` both read
@@ -35,7 +32,7 @@ vi.mock('~/lib/stores/workbench', () => ({
 }));
 
 vi.mock('~/lib/webcontainer', () => ({
-  webcontainer: Promise.resolve({ workdir: '/home/project', fs: { mkdir, writeFile } }),
+  webcontainer: Promise.resolve({ workdir: '/home/project', mount }),
   webcontainerContext: { loaded: false },
 }));
 
@@ -103,7 +100,6 @@ const setSearchParams = vi.fn();
 
 vi.mock('react-router', () => ({
   useNavigate: () => navigate,
-  useLoaderData: () => undefined,
   useParams: () => ({ id: routeId }),
   useSearchParams: () => {
     let params = searchParamsCache.get(routeSearch);
@@ -127,8 +123,7 @@ describe('useChatHistory chat switching', () => {
     waitForExecutionQueue.mockClear();
     setMessages.mockClear();
     setSnapshot.mockClear();
-    mkdir.mockClear();
-    writeFile.mockClear();
+    mount.mockClear();
     setFiles.mockClear();
     vi.mocked(getCachedSnapshot).mockClear();
     navigate.mockClear();
@@ -191,9 +186,11 @@ describe('useChatHistory chat switching', () => {
     const { result, rerender } = renderHook(() => useChatHistory());
     await waitFor(() => expect(result.current.ready).toBe(true));
 
-    expect(mkdir).toHaveBeenCalledWith('assets', { recursive: true });
-    expect(writeFile).toHaveBeenCalledWith('package.json', manifest, { encoding: 'utf8' });
-    expect(writeFile).toHaveBeenCalledWith('assets/icon.bin', new Uint8Array([0, 1]));
+    expect(mount).toHaveBeenCalledOnce();
+    expect(mount).toHaveBeenCalledWith({
+      'package.json': { file: { contents: manifest } },
+      assets: { directory: { 'icon.bin': { file: { contents: new Uint8Array([0, 1]) } } } },
+    });
     expect(setFiles).toHaveBeenCalledWith(files);
     expect(result.current.restoredProject).toMatchObject({
       setupCommand: 'npm install --no-audit --no-fund',
@@ -204,7 +201,7 @@ describe('useChatHistory chat switching', () => {
     routeSearch = 'prompt=hello';
     rerender();
     await waitFor(() => expect(result.current.restoredProject).toBeUndefined());
-    expect(writeFile).toHaveBeenCalledTimes(2);
+    expect(mount).toHaveBeenCalledOnce();
   });
 
   it('should not reset the workbench when only the query string changes', async () => {

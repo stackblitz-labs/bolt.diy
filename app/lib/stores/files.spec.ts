@@ -1,6 +1,7 @@
 import type { PathWatcherEvent, WebContainer } from '@webcontainer/api';
 import { afterEach, expect, it, vi } from 'vitest';
 import { FilesStore } from './files';
+import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -14,6 +15,21 @@ it('clears the file store without waiting for a fresh WebContainer to boot', asy
   await store.reset({ clearContainer: false });
 
   expect(store.filesCount).toBe(0);
+});
+
+it('skips filesystem requests for unused workspaces and clears them after they have been used', async () => {
+  vi.stubGlobal('self', globalThis);
+
+  const fs = { readdir: vi.fn(async () => ['generated.txt']), rm: vi.fn(async () => undefined) };
+  const container = { fs, internal: { watchPaths: vi.fn() } } as unknown as WebContainer;
+  const store = new FilesStore(Promise.resolve(container));
+
+  await store.reset({ skipUnusedWorkspace: true });
+  expect(fs.readdir).not.toHaveBeenCalled();
+
+  markWorkspaceUsed(container);
+  await store.reset({ skipUnusedWorkspace: true });
+  expect(fs.rm).toHaveBeenCalledWith('generated.txt', { recursive: true });
 });
 
 it('publishes a watcher burst once and ignores unchanged file events', async () => {
