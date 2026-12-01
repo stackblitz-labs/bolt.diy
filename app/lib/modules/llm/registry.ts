@@ -13,10 +13,11 @@ import LMStudioProvider from './providers/lmstudio';
 import MistralProvider from './providers/mistral';
 import MoonshotProvider from './providers/moonshot';
 import OllamaProvider from './providers/ollama';
-import OpenRouterProvider from './providers/open-router';
 import OpenAIProvider from './providers/openai';
 import OpenAILikeProvider from './providers/openai-like';
+import OpenRouterProvider from './providers/open-router';
 import PerplexityProvider from './providers/perplexity';
+import SebAIProvider from './providers/seb-ai';
 import TogetherProvider from './providers/together';
 import XAIProvider from './providers/xai';
 import ZaiProvider from './providers/z-ai';
@@ -38,6 +39,7 @@ export {
   OpenRouterProvider,
   OpenAILikeProvider,
   PerplexityProvider,
+  SebAIProvider,
   XAIProvider,
   TogetherProvider,
   LMStudioProvider,
