@@ -13,9 +13,11 @@ import { binDates } from './date-binning';
 const LazyControlPanel = lazy(() =>
   import('~/components/@settings/core/ControlPanel').then((m) => ({ default: m.ControlPanel })),
 );
+const DocumentationPanel = lazy(() =>
+  import('~/components/ui/DocumentationPanel').then((module) => ({ default: module.DocumentationPanel })),
+);
 import { Button } from '~/components/ui/Button';
 import { Dialog, DialogButton, DialogDescription, DialogRoot, DialogTitle } from '~/components/ui/Dialog';
-import { DocumentationPanel } from '~/components/ui/DocumentationPanel';
 import { SettingsButton, HelpButton } from '~/components/ui/SettingsButton';
 import { ThemeSwitch } from '~/components/ui/ThemeSwitch';
 import { useSearchFilter } from '~/lib/hooks/useSearchFilter';
@@ -601,7 +603,11 @@ export const Menu = () => {
           />
         </Suspense>
       )}
-      <DocumentationPanel open={isDocumentationOpen} onClose={() => setIsDocumentationOpen(false)} />
+      {isDocumentationOpen && (
+        <Suspense fallback={null}>
+          <DocumentationPanel open={isDocumentationOpen} onClose={() => setIsDocumentationOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 };

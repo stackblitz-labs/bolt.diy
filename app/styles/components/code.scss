@@ -7,3 +7,25 @@
     background-color: var(--bolt-elements-messages-code-background) !important;
   }
 }
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bolt-elements-textTertiary) transparent;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--bolt-elements-textTertiary);
+    border-radius: 3px;
+
+    &:hover {
+      background-color: var(--bolt-elements-textSecondary);
+    }
+  }
+}

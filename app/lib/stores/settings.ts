@@ -1,7 +1,7 @@
 import { atom, map } from 'nanostores';
 import { create } from 'zustand';
 import { toggleTheme } from './theme';
-import { DEFAULT_TAB_CONFIG } from '~/components/@settings/core/constants';
+import { DEFAULT_TAB_CONFIG } from '~/components/@settings/core/default-tab-config';
 import type { TabVisibilityConfig, TabWindowConfig, UserTabConfig } from '~/components/@settings/core/types';
 import type { IProviderConfig, IProviderSetting } from '~/types/model';
 import { PROVIDER_LIST } from '~/utils/constants';
@@ -127,6 +127,10 @@ const autoEnableConfiguredProviders = async () => {
   }
 
   try {
+    if (!localStorage.getItem(PROVIDER_SETTINGS_KEY) || !localStorage.getItem(AUTO_ENABLED_KEY)) {
+      return;
+    }
+
     const configuredProviders = await fetchConfiguredProviders();
     const currentSettings = providersStore.get();
     const savedSettings = localStorage.getItem(PROVIDER_SETTINGS_KEY);

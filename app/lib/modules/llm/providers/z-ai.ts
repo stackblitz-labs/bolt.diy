@@ -2,42 +2,14 @@ import crypto from 'node:crypto';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 export default class ZaiProvider extends BaseProvider {
-  name = 'Z.ai';
-  getApiKeyLink = 'https://open.bigmodel.cn/usercenter/apikeys';
-
-  config = {
-    baseUrlKey: 'ZAI_BASE_URL',
-    apiTokenKey: 'ZAI_API_KEY',
-    baseUrl: 'https://api.z.ai/api/coding/paas/v4', //Dedicated endpoint for Coding Plan
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'glm-4.6',
-      label: 'GLM-4.6 (200K)',
-      provider: 'Z.ai',
-      maxTokenAllowed: 200000,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'glm-4.5',
-      label: 'GLM-4.5 (128K)',
-      provider: 'Z.ai',
-      maxTokenAllowed: 128000,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'glm-4.5-flash',
-      label: 'GLM-4.5 Flash (128K)',
-      provider: 'Z.ai',
-      maxTokenAllowed: 128000,
-      maxCompletionTokens: 65536,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA['Z.ai']);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

@@ -599,11 +599,15 @@ export class FilesStore {
    * while those files were still on disk would keep serving them from the
    * preview and fold them into the incoming chat's snapshot.
    */
-  async reset() {
+  async reset({ clearContainer = true } = {}) {
     this.files.set({});
     this.#modifiedFiles.clear();
     this.#deletedPaths.clear();
     this.#persistDeletedPaths();
+
+    if (!clearContainer) {
+      return;
+    }
 
     const container = await this.#webcontainer;
 

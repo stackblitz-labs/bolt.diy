@@ -6,7 +6,6 @@ import { APIKeyManager } from './APIKeyManager';
 import { AttachmentMenu } from './AttachmentMenu';
 import styles from './BaseChat.module.scss';
 import FilePreview from './FilePreview';
-import { McpTools } from './MCPTools';
 import { ScreenshotStateManager } from './ScreenshotStateManager';
 import { SendButton } from './SendButton.client';
 import { SupabaseConnection } from './SupabaseConnection';
@@ -14,9 +13,7 @@ import { TerminalContextAttachments } from './TerminalContextAttachments';
 import { ToolAccessMenu } from './ToolAccessMenu';
 import { ModelSelector } from '~/components/chat/ModelSelector';
 import { SpeechRecognitionButton } from '~/components/chat/SpeechRecognition';
-import { ColorSchemeDialog } from '~/components/ui/ColorSchemeDialog';
 import { IconButton } from '~/components/ui/IconButton';
-import { ExpoQrModal } from '~/components/workbench/ExpoQrModal';
 import type { ElementInfo } from '~/components/workbench/Inspector';
 import { isGitHubConnected } from '~/lib/stores/githubConnection';
 import { isGitLabConnected } from '~/lib/stores/gitlabConnection';
@@ -34,6 +31,15 @@ import type { DesignScheme } from '~/types/design-scheme';
 import type { ProviderInfo } from '~/types/model';
 import { classNames } from '~/utils/classNames';
 import { PROVIDER_LIST } from '~/utils/constants';
+
+const ExpoQrModal = React.lazy(() =>
+  import('~/components/workbench/ExpoQrModal').then((module) => ({ default: module.ExpoQrModal })),
+);
+const ColorSchemeDialog = React.lazy(() =>
+  import('~/components/ui/ColorSchemeDialog').then((module) => ({ default: module.ColorSchemeDialog })),
+);
+
+const McpTools = React.lazy(() => import('./MCPTools').then((module) => ({ default: module.McpTools })));
 
 interface ChatBoxProps {
   isModelSettingsCollapsed: boolean;
@@ -81,7 +87,8 @@ interface ChatBoxProps {
 }
 
 export const ChatBox: React.FC<ChatBoxProps> = (props) => {
-  const [isMcpToolsOpen, setIsMcpToolsOpen] = React.useState(false);
+  const [isMcpToolsOpen, setIsMcpToolsOpen] = React.useState<boolean>();
+  const [isDesignDialogOpen, setIsDesignDialogOpen] = React.useState<boolean>();
   const mcpToolsInitialized = useMCPStore((state) => state.isInitialized);
   const mcpSettings = useMCPStore((state) => state.settings);
   const attachedTerminalContexts = useStore(terminalContextAttachments);
@@ -280,6 +287,7 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
       >
         <textarea
           ref={props.textareaRef}
+          disabled={!props.handleInputChange}
           className={classNames(
             'w-full pl-4 pt-4 pr-16 outline-none resize-none text-bolt-elements-textPrimary placeholder-bolt-elements-textTertiary bg-transparent text-sm',
             'transition-all duration-200',
@@ -345,7 +353,9 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
             minHeight: props.TEXTAREA_MIN_HEIGHT,
             maxHeight: props.TEXTAREA_MAX_HEIGHT,
           }}
-          placeholder={props.chatMode === 'build' ? 'How can Bolt help you today?' : 'What would you like to discuss?'}
+          placeholder={
+            props.chatMode === 'discuss' ? 'What would you like to discuss?' : 'How can Bolt help you today?'
+          }
           translate="no"
         />
         <ClientOnly>
@@ -378,14 +388,7 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
               {() => (
                 <AttachmentMenu
                   onAttachFile={() => props.handleFileUpload()} // Opens image file picker (image/* only)
-                  onOpenDesignDialog={() => {
-                    /*
-                     * Trigger the design dialog by programmatically clicking the hidden button
-                     * This is a workaround since ColorSchemeDialog manages its own state
-                     */
-                    const designButton = document.querySelector('[title="Design Palette"]') as HTMLButtonElement;
-                    designButton?.click();
-                  }}
+                  onOpenDesignDialog={() => setIsDesignDialogOpen(true)}
                   onEnhancePrompt={() => {
                     props.enhancePrompt?.();
                   }}
@@ -407,12 +410,24 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
               disabled={props.isStreaming}
             />
             <ClientOnly>{() => <ToolAccessMenu />}</ClientOnly>
-            {/* Hidden components for programmatic access from menu */}
             <div className="hidden">
-              <ColorSchemeDialog designScheme={props.designScheme} setDesignScheme={props.setDesignScheme} />
               <SupabaseConnection />
             </div>
-            <McpTools open={isMcpToolsOpen} onOpenChange={setIsMcpToolsOpen} />
+            {isDesignDialogOpen !== undefined && (
+              <React.Suspense fallback={null}>
+                <ColorSchemeDialog
+                  open={isDesignDialogOpen}
+                  onOpenChange={setIsDesignDialogOpen}
+                  designScheme={props.designScheme}
+                  setDesignScheme={props.setDesignScheme}
+                />
+              </React.Suspense>
+            )}
+            {isMcpToolsOpen !== undefined && (
+              <React.Suspense fallback={null}>
+                <McpTools open={isMcpToolsOpen} onOpenChange={setIsMcpToolsOpen} />
+              </React.Suspense>
+            )}
             <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
                 <button
@@ -517,7 +532,11 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
               <div className={`i-ph:caret-${props.isModelSettingsCollapsed ? 'right' : 'down'} text-lg`} />
             </IconButton>
           </div>
-          <ExpoQrModal open={props.qrModalOpen} onClose={() => props.setQrModalOpen(false)} />
+          {props.qrModalOpen && (
+            <React.Suspense fallback={null}>
+              <ExpoQrModal open={props.qrModalOpen} onClose={() => props.setQrModalOpen(false)} />
+            </React.Suspense>
+          )}
         </div>
       </div>
     </div>

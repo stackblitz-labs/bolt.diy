@@ -33,7 +33,7 @@ import { executeTextUtility, getPluginToolName, isSupportedAdapter } from '~/lib
 import { pluginDatabase } from '~/lib/plugins/database';
 import type { PluginManifest } from '~/lib/plugins/schema';
 import { pluginManifestSchema } from '~/lib/plugins/schema';
-import { callProjectMcpTool, PROJECT_TOOL_NAMES, startRestoredProject } from '~/lib/runtime/projectMcp';
+import { PROJECT_TOOL_NAMES } from '~/lib/runtime/projectMcp.tools';
 import { chatStore } from '~/lib/stores/chat';
 import { logStore } from '~/lib/stores/logs';
 import { useMCPStore } from '~/lib/stores/mcp';
@@ -98,7 +98,7 @@ export function Chat() {
 
   return (
     <>
-      {ready && (
+      {ready ? (
         <ChatImpl
           description={title}
           initialMessages={initialMessages}
@@ -109,6 +109,8 @@ export function Chat() {
           storeMessageHistory={storeMessageHistory}
           importChat={importChat}
         />
+      ) : (
+        <BaseChat />
       )}
     </>
   );
@@ -228,12 +230,16 @@ export const ChatImpl = memo(
     const [agentMode, setAgentMode] = useState(() => Cookies.get('agentMode') === 'true');
     const [selectedElement, setSelectedElement] = useState<ElementInfo | null>(null);
     const mcpSettings = useMCPStore((state) => state.settings);
+    const initializeMcp = useMCPStore((state) => state.initialize);
     const installedPlugins = usePluginStore((state) => state.plugins);
     const initializePlugins = usePluginStore((state) => state.initialize);
 
     useEffect(() => {
       void initializePlugins();
     }, [initializePlugins]);
+    useEffect(() => {
+      void initializeMcp();
+    }, [initializeMcp]);
 
     /*
      * v5 removed the managed input state: `input`, `setInput` and
@@ -589,11 +595,15 @@ export const ChatImpl = memo(
 
         const abortController = new AbortController();
         projectToolControllersRef.current.set(toolCallId, abortController);
-        void callProjectMcpTool(tool, input as Record<string, unknown>, {
-          signal: abortController.signal,
-          generation: executionContext?.generation,
-          chatId: executionContext?.chatId,
-        })
+        void import('~/lib/runtime/projectMcp')
+          .then(({ callProjectMcpTool }) => {
+            abortController.signal.throwIfAborted();
+            return callProjectMcpTool(tool, input as Record<string, unknown>, {
+              signal: abortController.signal,
+              generation: executionContext?.generation,
+              chatId: executionContext?.chatId,
+            });
+          })
           .then((result) => {
             if (abortController.signal.aborted) {
               return;
@@ -744,7 +754,10 @@ export const ChatImpl = memo(
 
         void workbenchStore
           .waitForExecutionQueue()
-          .then(() => startRestoredProject(restoredProject, { generation, chatId: activeChatId }))
+          .then(() => import('~/lib/runtime/projectMcp'))
+          .then(({ startRestoredProject }) =>
+            startRestoredProject(restoredProject, { generation, chatId: activeChatId }),
+          )
           .catch((error) => {
             if (workbenchStore.projectGeneration.get() === generation && chatId.get() === activeChatId) {
               logStore.logError('Failed to start the restored project', error);

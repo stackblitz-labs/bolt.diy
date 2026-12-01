@@ -29,6 +29,7 @@ export function ExamplePrompts(sendMessage?: { (event: React.UIEvent, messageInp
           return (
             <button
               key={index}
+              disabled={!sendMessage}
               onClick={(event) => {
                 sendMessage?.(event, examplePrompt.text);
               }}

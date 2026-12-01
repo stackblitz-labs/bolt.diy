@@ -1,5 +1,5 @@
 import { PROVIDER_LIST, DEFAULT_MODEL } from './constants';
-import { logger } from './logger';
+import { logger, setDebugLogCapture } from './logger';
 import { isMobile } from './mobile';
 import { isMac, isWindows, isLinux } from './os';
 
@@ -1280,6 +1280,8 @@ export function updateDebugConfig(config: Partial<DebugLoggerConfig>): void {
 
 // Initialize debug logger when this module is imported
 if (typeof window !== 'undefined') {
+  setDebugLogCapture((level, scope, messages) => debugLogger.captureLog(level, scope, messages));
+
   // Defer initialization to avoid blocking
   setTimeout(() => {
     debugLogger.initialize();

@@ -3,8 +3,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { numberProjectLines, replaceProjectLines, replaceProjectText } from './projectFilePatch';
 import { getFileRevision, validateProjectSource } from './projectFileValidation';
-import { MAX_LIST_RESULTS, PROJECT_TOOL_NAMES, projectToolDefinitions } from './projectMcp.shared';
-export { PROJECT_TOOL_NAMES, projectToolDefinitions } from './projectMcp.shared';
+import { MAX_LIST_RESULTS, projectToolDefinitions } from './projectMcp.shared';
+import { PROJECT_TOOL_NAMES } from './projectMcp.tools';
 import { searchWithRipgrep } from './ripgrepClient';
 import { chatId } from '~/lib/persistence/useChatHistory';
 import { workbenchStore } from '~/lib/stores/workbench';
@@ -29,10 +29,6 @@ interface ProcessRecord {
 }
 
 const MAX_PROCESSES = 50;
-
-chatId.listen(() => {
-  workbenchStore.projectGeneration.set(workbenchStore.projectGeneration.get() + 1);
-});
 
 function queueMutation<T>(operation: () => Promise<T>): Promise<T> {
   return workbenchStore.queueProjectMutation(operation);

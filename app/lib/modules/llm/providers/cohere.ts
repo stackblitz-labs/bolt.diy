@@ -1,77 +1,13 @@
 import { createCohere } from '@ai-sdk/cohere';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
-import type { ModelInfo } from '~/lib/modules/llm/types';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { IProviderSetting } from '~/types/model';
 
 export default class CohereProvider extends BaseProvider {
-  name = 'Cohere';
-  getApiKeyLink = 'https://dashboard.cohere.com/api-keys';
-
-  config = {
-    apiTokenKey: 'COHERE_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'command-r-plus-08-2024',
-      label: 'Command R plus Latest',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    {
-      name: 'command-r-08-2024',
-      label: 'Command R Latest',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    {
-      name: 'command-r-plus',
-      label: 'Command R plus',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    { name: 'command-r', label: 'Command R', provider: 'Cohere', maxTokenAllowed: 4096, maxCompletionTokens: 4000 },
-    { name: 'command', label: 'Command', provider: 'Cohere', maxTokenAllowed: 4096, maxCompletionTokens: 4000 },
-    {
-      name: 'command-nightly',
-      label: 'Command Nightly',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    {
-      name: 'command-light',
-      label: 'Command Light',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    {
-      name: 'command-light-nightly',
-      label: 'Command Light Nightly',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    {
-      name: 'c4ai-aya-expanse-8b',
-      label: 'c4AI Aya Expanse 8b',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-    {
-      name: 'c4ai-aya-expanse-32b',
-      label: 'c4AI Aya Expanse 32b',
-      provider: 'Cohere',
-      maxTokenAllowed: 4096,
-      maxCompletionTokens: 4000,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.Cohere);
+  }
 
   getModelInstance(options: {
     model: string;

@@ -1,75 +1,14 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 export default class GroqProvider extends BaseProvider {
-  name = 'Groq';
-  getApiKeyLink = 'https://console.groq.com/keys';
-
-  config = {
-    apiTokenKey: 'GROQ_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'llama-3.1-8b-instant',
-      label: 'Llama 3.1 8B',
-      provider: 'Groq',
-      maxTokenAllowed: 128000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'llama-3.3-70b-versatile',
-      label: 'Llama 3.3 70B',
-      provider: 'Groq',
-      maxTokenAllowed: 128000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'openai/gpt-oss-120b',
-      label: 'GPT-OSS 120B',
-      provider: 'Groq',
-      maxTokenAllowed: 131072,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'openai/gpt-oss-20b',
-      label: 'GPT-OSS 20B',
-      provider: 'Groq',
-      maxTokenAllowed: 131072,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'groq/compound',
-      label: 'Groq Compound',
-      provider: 'Groq',
-      maxTokenAllowed: 131072,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'groq/compound-mini',
-      label: 'Groq Compound Mini',
-      provider: 'Groq',
-      maxTokenAllowed: 131072,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'qwen/qwen3-32b',
-      label: 'Qwen3 32B',
-      provider: 'Groq',
-      maxTokenAllowed: 131072,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'qwen/qwen3.6-27b',
-      label: 'Qwen3.6 27B',
-      provider: 'Groq',
-      maxTokenAllowed: 131072,
-      maxCompletionTokens: 65536,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.Groq);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

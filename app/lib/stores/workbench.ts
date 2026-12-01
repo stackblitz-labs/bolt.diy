@@ -9,7 +9,7 @@ import type { EditorDocument, ScrollPosition } from '~/components/editor/codemir
 import { description } from '~/lib/persistence';
 import { ActionRunner } from '~/lib/runtime/action-runner';
 import type { ActionCallbackData, ArtifactCallbackData } from '~/lib/runtime/message-parser';
-import { webcontainer } from '~/lib/webcontainer';
+import { webcontainer, webcontainerContext } from '~/lib/webcontainer';
 import type { ActionAlert, BoltAction, DeployAlert, SupabaseAlert } from '~/types/actions';
 import type { ITerminal } from '~/types/terminal';
 import { extractRelativePath } from '~/utils/diff';
@@ -276,7 +276,8 @@ export class WorkbenchStore {
     this.clearDeployAlert();
     this.#reloadedMessages.clear();
 
-    await this.#filesStore.reset();
+    // A fresh container cannot have any outgoing project files to clear.
+    await this.#filesStore.reset({ clearContainer: webcontainerContext.loaded });
   }
 
   toggleTerminal(value?: boolean) {

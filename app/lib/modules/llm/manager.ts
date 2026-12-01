@@ -1,5 +1,6 @@
 import { BaseProvider } from './base-provider';
 import { setEnv } from './env';
+import { DEFAULT_PROVIDER_NAME, PROVIDER_LIST } from './provider-metadata';
 import * as providers from './registry';
 import type { ModelInfo, ProviderInfo } from './types';
 import type { IProviderSetting } from '~/types/model';
@@ -11,30 +12,7 @@ const logger = createScopedLogger('LLMManager');
  * Providers exposed to the app. Every other provider in ./registry stays
  * unregistered, so its models never reach the model picker.
  */
-const ENABLED_PROVIDERS = new Set([
-  'OpenRouter',
-  'Anthropic',
-  'OpenAI',
-  'Google',
-  'Groq',
-  'HuggingFace',
-  'Cohere',
-  'Mistral',
-  'Perplexity',
-  'Deepseek',
-  'xAI',
-  'Together',
-  'Fireworks',
-  'Cerebras',
-  'AmazonBedrock',
-  'Github',
-  'Moonshot',
-  'Hyperbolic',
-  'Z.ai',
-  'Ollama',
-  'LMStudio',
-  'OpenAILike',
-]);
+const ENABLED_PROVIDERS = new Set(PROVIDER_LIST.map(({ name }) => name));
 
 export class LLMManager {
   private static _instance: LLMManager;
@@ -270,7 +248,7 @@ export class LLMManager {
      * order of ./registry, which would otherwise make the default depend on
      * which provider happens to be listed first.
      */
-    const openRouter = this._providers.get('OpenRouter');
+    const openRouter = this._providers.get(DEFAULT_PROVIDER_NAME);
 
     if (openRouter) {
       return openRouter;

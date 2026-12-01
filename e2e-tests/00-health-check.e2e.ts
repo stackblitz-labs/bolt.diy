@@ -6,9 +6,28 @@ import { test, expect } from './helpers/fixtures';
  */
 
 test.describe('Health Check', () => {
+  test('renders the landing shell before JavaScript runs', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+
+    try {
+      const page = await context.newPage();
+      await page.goto(process.env.E2E_BASE_URL || 'http://localhost:5173');
+      await expect(page.getByRole('heading', { name: 'Where ideas begin' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'How can Bolt help you today?' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Make a Pomodoro timer' })).toBeDisabled();
+    } finally {
+      await context.close();
+    }
+  });
+
   test('app loads successfully', async ({ readyPage: page }) => {
     await page.goto('/');
     await expect(page).toHaveTitle(/Bolt/i);
+  });
+
+  test('opens first-run setup for a fresh browser', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('dialog', { name: 'Welcome to Bolt' })).toBeVisible();
   });
 
   test('no console errors on load', async ({ readyPage: page }) => {
