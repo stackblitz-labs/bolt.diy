@@ -2,7 +2,7 @@ import { APICallError, jsonSchema, simulateReadableStream, tool, toUIMessageStre
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { streamText } from './stream-text';
-import { PROVIDER_LIST } from '~/utils/constants';
+import { LLMManager } from '~/lib/modules/llm/manager';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -26,7 +26,7 @@ describe('OpenRouter tool streams', () => {
         }),
       });
 
-      const provider = PROVIDER_LIST.find((provider) => provider.name === 'OpenRouter')!;
+      const provider = LLMManager.getInstance().getProvider('OpenRouter')!;
       vi.spyOn(provider, 'getModelInstance').mockReturnValue(model);
 
       const result = await streamText({

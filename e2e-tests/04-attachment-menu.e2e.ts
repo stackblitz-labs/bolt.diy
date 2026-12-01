@@ -51,12 +51,15 @@ test.describe('Attachment Menu', () => {
     await expect(enhanceOption).toBeVisible({ timeout: 5000 });
   });
 
-  test('should show Design Palette option', async ({ readyPage: page }) => {
+  test('opens the Design Palette from the attachment menu', async ({ readyPage: page }) => {
     const plusButton = page.locator('button[title="Add attachment or connector"]');
     await plusButton.click();
 
-    const designOption = page.locator('text=Design Palette');
-    await expect(designOption).toBeVisible({ timeout: 5000 });
+    await page.getByRole('menuitem', { name: 'Design Palette' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Design Palette & Features' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toBeHidden();
   });
 
   test('should show Search while unconfigured connectors stay hidden', async ({ readyPage: page }) => {

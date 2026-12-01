@@ -1,22 +1,15 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 import { logger } from '~/utils/logger';
 
 export default class LMStudioProvider extends BaseProvider {
-  name = 'LMStudio';
-  getApiKeyLink = 'https://lmstudio.ai/';
-  labelForGetApiKey = 'Get LMStudio';
-  icon = 'i-ph:cloud-arrow-down';
-
-  config = {
-    baseUrlKey: 'LMSTUDIO_API_BASE_URL',
-    baseUrl: 'http://localhost:1234/',
-  };
-
-  staticModels: ModelInfo[] = [];
+  constructor() {
+    super(PROVIDER_METADATA.LMStudio);
+  }
 
   private _resolveBaseUrl(
     apiKeys?: Record<string, string>,

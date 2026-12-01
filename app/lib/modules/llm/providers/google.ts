@@ -1,75 +1,14 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 export default class GoogleProvider extends BaseProvider {
-  name = 'Google';
-  getApiKeyLink = 'https://aistudio.google.com/app/apikey';
-
-  config = {
-    apiTokenKey: 'GOOGLE_GENERATIVE_AI_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'gemini-3.1-pro-preview',
-      label: 'Gemini 3.1 Pro Preview',
-      provider: 'Google',
-      maxTokenAllowed: 1048576,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'gemini-3.5-flash',
-      label: 'Gemini 3.5 Flash',
-      provider: 'Google',
-      maxTokenAllowed: 1048576,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'gemini-3-flash-preview',
-      label: 'Gemini 3 Flash Preview',
-      provider: 'Google',
-      maxTokenAllowed: 1048576,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'gemini-2.5-pro',
-      label: 'Gemini 2.5 Pro',
-      provider: 'Google',
-      maxTokenAllowed: 1048576,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'gemini-2.5-flash',
-      label: 'Gemini 2.5 Flash',
-      provider: 'Google',
-      maxTokenAllowed: 1048576,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'gemini-2.5-flash-lite',
-      label: 'Gemini 2.5 Flash-Lite',
-      provider: 'Google',
-      maxTokenAllowed: 1048576,
-      maxCompletionTokens: 65536,
-    },
-    {
-      name: 'gemini-1.5-pro',
-      label: 'Gemini 1.5 Pro',
-      provider: 'Google',
-      maxTokenAllowed: 2000000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'gemini-1.5-flash',
-      label: 'Gemini 1.5 Flash',
-      provider: 'Google',
-      maxTokenAllowed: 1000000,
-      maxCompletionTokens: 8192,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.Google);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

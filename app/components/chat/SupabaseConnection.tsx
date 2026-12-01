@@ -104,6 +104,7 @@ export function SupabaseConnection() {
             className="w-4 h-4"
             height="20"
             width="20"
+            loading="lazy"
             crossOrigin="anonymous"
             src="https://cdn.simpleicons.org/supabase"
           />

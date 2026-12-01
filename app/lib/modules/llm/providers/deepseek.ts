@@ -1,68 +1,14 @@
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 export default class DeepseekProvider extends BaseProvider {
-  name = 'Deepseek';
-  getApiKeyLink = 'https://platform.deepseek.com/apiKeys';
-
-  config = {
-    apiTokenKey: 'DEEPSEEK_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'deepseek-v4-pro',
-      label: 'DeepSeek V4 Pro',
-      provider: 'Deepseek',
-      maxTokenAllowed: 1000000,
-      maxCompletionTokens: 384000,
-    },
-    {
-      name: 'deepseek-v4-flash',
-      label: 'DeepSeek V4 Flash',
-      provider: 'Deepseek',
-      maxTokenAllowed: 1000000,
-      maxCompletionTokens: 384000,
-    },
-    {
-      name: 'deepseek-coder',
-      label: 'Deepseek-Coder',
-      provider: 'Deepseek',
-      maxTokenAllowed: 8000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'deepseek-chat',
-      label: 'Deepseek-Chat',
-      provider: 'Deepseek',
-      maxTokenAllowed: 8000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'deepseek-reasoner',
-      label: 'Deepseek-Reasoner',
-      provider: 'Deepseek',
-      maxTokenAllowed: 8000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'deepseek-v3.2',
-      label: 'DeepSeek V3.2 (Coding + Tool Use)',
-      provider: 'Deepseek',
-      maxTokenAllowed: 64000,
-      maxCompletionTokens: 8192,
-    },
-    {
-      name: 'deepseek-v3.2-speciale',
-      label: 'DeepSeek V3.2 Speciale (High-Compute)',
-      provider: 'Deepseek',
-      maxTokenAllowed: 64000,
-      maxCompletionTokens: 8192,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.Deepseek);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

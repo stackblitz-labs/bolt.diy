@@ -1,12 +1,10 @@
 import type { UIMessage } from 'ai';
 import ignore from 'ignore';
-import { X, GitBranch } from 'lucide-react';
-import { useState } from 'react';
+import GitBranch from 'lucide-react/icons/git-branch';
+import X from 'lucide-react/icons/x';
+import { lazy, Suspense, useState } from 'react';
 import { toast } from 'react-toastify';
 
-// Import the new repository selector components
-import { GitHubRepositorySelector } from '~/components/@settings/tabs/github/components/GitHubRepositorySelector';
-import { GitLabRepositorySelector } from '~/components/@settings/tabs/gitlab/components/GitLabRepositorySelector';
 import { Button } from '~/components/ui/Button';
 import { LoadingOverlay } from '~/components/ui/LoadingOverlay';
 import { useGit } from '~/lib/hooks/useGit';
@@ -15,6 +13,17 @@ import { createMessage } from '~/lib/persistence/messageMigration';
 import { classNames } from '~/utils/classNames';
 import { generateId } from '~/utils/fileUtils';
 import { detectProjectCommands, createCommandsMessage, escapeBoltTags } from '~/utils/projectCommands';
+
+const GitHubRepositorySelector = lazy(() =>
+  import('~/components/@settings/tabs/github/components/GitHubRepositorySelector').then((module) => ({
+    default: module.GitHubRepositorySelector,
+  })),
+);
+const GitLabRepositorySelector = lazy(() =>
+  import('~/components/@settings/tabs/gitlab/components/GitLabRepositorySelector').then((module) => ({
+    default: module.GitLabRepositorySelector,
+  })),
+);
 
 const IGNORE_PATTERNS = [
   'node_modules/**',
@@ -276,7 +285,9 @@ ${escapeBoltTags(file.content)}
             </div>
 
             <div className="p-6 max-h-[calc(90vh-140px)] overflow-y-auto">
-              <GitHubRepositorySelector onClone={handleClone} />
+              <Suspense fallback={<LoadingOverlay message="Loading repository selector..." />}>
+                <GitHubRepositorySelector onClone={handleClone} />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -312,7 +323,9 @@ ${escapeBoltTags(file.content)}
             </div>
 
             <div className="p-6 max-h-[calc(90vh-140px)] overflow-y-auto">
-              <GitLabRepositorySelector onClone={handleClone} />
+              <Suspense fallback={<LoadingOverlay message="Loading repository selector..." />}>
+                <GitLabRepositorySelector onClone={handleClone} />
+              </Suspense>
             </div>
           </div>
         </div>

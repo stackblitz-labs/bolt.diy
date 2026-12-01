@@ -1,39 +1,13 @@
 import type { LanguageModel } from 'ai';
 import { BaseProvider, getOpenAILikeModel } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 export default class TogetherProvider extends BaseProvider {
-  name = 'Together';
-  getApiKeyLink = 'https://api.together.xyz/settings/api-keys';
-
-  config = {
-    baseUrlKey: 'TOGETHER_API_BASE_URL',
-    apiTokenKey: 'TOGETHER_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    /*
-     * Essential fallback models - only the most stable/reliable ones
-     * Llama 3.2 90B Vision: 128k context, multimodal capabilities
-     */
-    {
-      name: 'meta-llama/Llama-3.2-90B-Vision-Instruct-Turbo',
-      label: 'Llama 3.2 90B Vision',
-      provider: 'Together',
-      maxTokenAllowed: 128000,
-      maxCompletionTokens: 8192,
-    },
-
-    // Mixtral 8x7B: 32k context, strong performance
-    {
-      name: 'mistralai/Mixtral-8x7B-Instruct-v0.1',
-      label: 'Mixtral 8x7B Instruct',
-      provider: 'Together',
-      maxTokenAllowed: 32000,
-      maxCompletionTokens: 8192,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.Together);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

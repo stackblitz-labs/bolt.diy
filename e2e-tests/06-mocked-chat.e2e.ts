@@ -60,8 +60,8 @@ test('lists and reopens a newly generated chat in a newer history database', asy
 
   await page.mouse.move(1, 120);
   await page.getByRole('link', { name: 'Start new chat' }).click();
-  await expect(page.getByRole('button', { name: prompt })).toBeVisible();
-  await page.mouse.move(1, 120);
+  await expect(page.getByRole('button', { name: prompt })).toBeEnabled();
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
   await page.getByRole('link', { name: prompt, exact: true }).click();
 
   await expect(page).toHaveURL(chatUrl);

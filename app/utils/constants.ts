@@ -1,5 +1,7 @@
-import { LLMManager } from '~/lib/modules/llm/manager';
+import { DEFAULT_PROVIDER_NAME, PROVIDER_LIST, PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { Template } from '~/types/template';
+
+export { PROVIDER_LIST };
 
 export const WORK_DIR_NAME = 'project';
 export const WORK_DIR = `/home/${WORK_DIR_NAME}`;
@@ -16,10 +18,7 @@ export const TOOL_NO_EXECUTE_FUNCTION = 'Error: No execute function found on too
 export const TOOL_EXECUTION_DENIED = 'Error: User denied access to tool execution';
 export const TOOL_EXECUTION_ERROR = 'Error: An error occured while calling tool';
 
-const llmManager = LLMManager.getInstance(import.meta.env);
-
-export const PROVIDER_LIST = llmManager.getAllProviders();
-export const DEFAULT_PROVIDER = llmManager.getDefaultProvider();
+export const DEFAULT_PROVIDER = PROVIDER_METADATA[DEFAULT_PROVIDER_NAME];
 
 export const providerBaseUrlEnvKeys: Record<string, { baseUrlKey?: string; apiTokenKey?: string }> = {};
 PROVIDER_LIST.forEach((provider) => {

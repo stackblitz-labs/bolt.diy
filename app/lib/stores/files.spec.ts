@@ -7,6 +7,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('clears the file store without waiting for a fresh WebContainer to boot', async () => {
+  const store = new FilesStore(new Promise<WebContainer>(() => undefined));
+  store.files.set({ '/home/project/index.html': { type: 'file', content: '<main />', isBinary: false } });
+
+  await store.reset({ clearContainer: false });
+
+  expect(store.filesCount).toBe(0);
+});
+
 it('publishes a watcher burst once and ignores unchanged file events', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('self', globalThis);

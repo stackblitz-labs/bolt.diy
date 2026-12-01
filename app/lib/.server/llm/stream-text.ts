@@ -9,10 +9,11 @@ import { PromptLibrary } from '~/lib/common/prompt-library';
 import { discussPrompt } from '~/lib/common/prompts/discuss-prompt';
 import { getSystemPrompt } from '~/lib/common/prompts/prompts';
 import { LLMManager } from '~/lib/modules/llm/manager';
+import { DEFAULT_PROVIDER_NAME } from '~/lib/modules/llm/provider-metadata';
 import { createMessage, getMessageText } from '~/lib/persistence/messageMigration';
 import type { DesignScheme } from '~/types/design-scheme';
 import type { IProviderSetting } from '~/types/model';
-import { DEFAULT_MODEL, DEFAULT_PROVIDER, MODIFICATIONS_TAG_NAME, PROVIDER_LIST, WORK_DIR } from '~/utils/constants';
+import { DEFAULT_MODEL, MODIFICATIONS_TAG_NAME, WORK_DIR } from '~/utils/constants';
 import { createScopedLogger } from '~/utils/logger';
 import { allowedHTMLElements } from '~/utils/markdown';
 
@@ -112,7 +113,7 @@ export async function streamText(props: {
   } = props;
 
   let currentModel = props.model ?? DEFAULT_MODEL;
-  let currentProvider = props.provider ?? DEFAULT_PROVIDER.name;
+  let currentProvider = props.provider ?? DEFAULT_PROVIDER_NAME;
 
   let processedMessages = messages.map((message) => {
     const newMessage = { ...message } as Record<string, any>;
@@ -162,15 +163,16 @@ export async function streamText(props: {
     return newMessage;
   });
 
-  const provider = PROVIDER_LIST.find((p) => p.name === currentProvider) || DEFAULT_PROVIDER;
-  const staticModels = LLMManager.getInstance().getStaticModelListFromProvider(provider);
+  const llmManager = LLMManager.getInstance();
+  const provider = llmManager.getProvider(currentProvider) ?? llmManager.getDefaultProvider();
+  const staticModels = llmManager.getStaticModelListFromProvider(provider);
 
   let modelDetails = staticModels.find((m) => m.name === currentModel);
 
   if (!modelDetails) {
     const modelsList = [
       ...(provider.staticModels || []),
-      ...(await LLMManager.getInstance().getModelListFromProvider(provider, {
+      ...(await llmManager.getModelListFromProvider(provider, {
         apiKeys,
         providerSettings,
         serverEnv: serverEnv as any,

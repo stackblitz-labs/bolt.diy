@@ -48,9 +48,12 @@ export function getChatHistoryTitle({ description, messages }: Pick<ChatHistoryI
 
 const persistenceEnabled = !import.meta.env.VITE_DISABLE_PERSISTENCE;
 
-export const db = persistenceEnabled ? await openDatabase() : undefined;
+export const db = persistenceEnabled && typeof window !== 'undefined' ? await openDatabase() : undefined;
 
 export const chatId = atom<string | undefined>(undefined);
+chatId.listen(() => {
+  workbenchStore.projectGeneration.set(workbenchStore.projectGeneration.get() + 1);
+});
 export const description = atom<string | undefined>(undefined);
 export const chatMetadata = atom<IChatMetadata | undefined>(undefined);
 

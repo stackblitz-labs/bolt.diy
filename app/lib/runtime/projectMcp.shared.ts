@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROJECT_TOOL_NAMES, type ProjectToolName } from './projectMcp.tools';
 
 export const MAX_LIST_RESULTS = 500;
 
@@ -145,11 +146,7 @@ export const projectToolDefinitions = {
     description: 'Fetch readable public content at a URL.',
     inputSchema: z.strictObject({ url: z.string().min(1).max(2048) }),
   },
-};
-
-type ProjectToolName = keyof typeof projectToolDefinitions;
-
-export const PROJECT_TOOL_NAMES = Object.keys(projectToolDefinitions) as ProjectToolName[];
+} satisfies Record<ProjectToolName, { description: string; inputSchema: z.ZodType }>;
 
 export function getProjectToolNames(webSearchEnabled = true) {
   return PROJECT_TOOL_NAMES.filter((name) => webSearchEnabled || (name !== 'web_search' && name !== 'web_fetch'));

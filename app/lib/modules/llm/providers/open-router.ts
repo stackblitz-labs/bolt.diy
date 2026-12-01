@@ -1,6 +1,7 @@
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
@@ -20,34 +21,9 @@ interface OpenRouterModelsResponse {
 }
 
 export default class OpenRouterProvider extends BaseProvider {
-  name = 'OpenRouter';
-  getApiKeyLink = 'https://openrouter.ai/settings/keys';
-
-  config = {
-    apiTokenKey: 'OPEN_ROUTER_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'z-ai/glm-5.3-flash',
-      label: 'GLM 5.3 Flash',
-      provider: 'OpenRouter',
-      maxTokenAllowed: 1310720,
-      maxCompletionTokens: 16384,
-    },
-    {
-      name: 'anthropic/claude-3.5-sonnet',
-      label: 'Claude 3.5 Sonnet',
-      provider: 'OpenRouter',
-      maxTokenAllowed: 200000,
-    },
-    {
-      name: 'openai/gpt-4o',
-      label: 'GPT-4o',
-      provider: 'OpenRouter',
-      maxTokenAllowed: 128000,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.OpenRouter);
+  }
 
   async getDynamicModels(
     _apiKeys?: Record<string, string>,

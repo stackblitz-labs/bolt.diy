@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { UIMessage } from 'ai';
+import { atom } from 'nanostores';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatWithNextId } from './db';
@@ -28,6 +29,7 @@ vi.mock('~/lib/stores/workbench', () => ({
     resetWorkbench,
     waitForExecutionQueue,
     files: { get: () => ({}), set: setFiles },
+    projectGeneration: atom(0),
     firstArtifact: undefined,
   },
 }));

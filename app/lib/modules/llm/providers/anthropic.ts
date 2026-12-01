@@ -1,68 +1,14 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 export default class AnthropicProvider extends BaseProvider {
-  name = 'Anthropic';
-  getApiKeyLink = 'https://console.anthropic.com/settings/keys';
-
-  config = {
-    apiTokenKey: 'ANTHROPIC_API_KEY',
-  };
-
-  staticModels: ModelInfo[] = [
-    {
-      name: 'claude-fable-5',
-      label: 'Claude Fable 5',
-      provider: 'Anthropic',
-      maxTokenAllowed: 1000000,
-      maxCompletionTokens: 128000,
-    },
-    {
-      name: 'claude-opus-4-8',
-      label: 'Claude Opus 4.8',
-      provider: 'Anthropic',
-      maxTokenAllowed: 1000000,
-      maxCompletionTokens: 128000,
-    },
-    {
-      name: 'claude-sonnet-4-6',
-      label: 'Claude Sonnet 4.6',
-      provider: 'Anthropic',
-      maxTokenAllowed: 1000000,
-      maxCompletionTokens: 128000,
-    },
-    {
-      name: 'claude-haiku-4-5-20251001',
-      label: 'Claude Haiku 4.5',
-      provider: 'Anthropic',
-      maxTokenAllowed: 200000,
-      maxCompletionTokens: 64000,
-    },
-    {
-      name: 'claude-3-5-sonnet-20241022',
-      label: 'Claude 3.5 Sonnet',
-      provider: 'Anthropic',
-      maxTokenAllowed: 200000,
-      maxCompletionTokens: 128000,
-    },
-    {
-      name: 'claude-3-haiku-20240307',
-      label: 'Claude 3 Haiku',
-      provider: 'Anthropic',
-      maxTokenAllowed: 200000,
-      maxCompletionTokens: 128000,
-    },
-    {
-      name: 'claude-opus-4-20250514',
-      label: 'Claude 4 Opus',
-      provider: 'Anthropic',
-      maxTokenAllowed: 200000,
-      maxCompletionTokens: 32000,
-    },
-  ];
+  constructor() {
+    super(PROVIDER_METADATA.Anthropic);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

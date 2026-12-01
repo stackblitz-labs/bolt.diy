@@ -1,16 +1,16 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 import { getEnv } from './env';
-import type { ProviderInfo, ProviderConfig, ModelInfo } from './types';
+import type { ProviderInfo, ProviderMetadata, ProviderConfig, ModelInfo } from './types';
 import type { IProviderSetting } from '~/types/model';
 
 /** Default timeout for model listing API calls (5 seconds) */
 const MODEL_FETCH_TIMEOUT = 5_000;
 
 export abstract class BaseProvider implements ProviderInfo {
-  abstract name: string;
-  abstract staticModels: ModelInfo[];
-  abstract config: ProviderConfig;
+  name: string;
+  staticModels: ModelInfo[];
+  config: ProviderConfig;
   cachedDynamicModels?: {
     cacheId: string;
     models: ModelInfo[];
@@ -19,6 +19,15 @@ export abstract class BaseProvider implements ProviderInfo {
   getApiKeyLink?: string;
   labelForGetApiKey?: string;
   icon?: string;
+
+  constructor({ name, staticModels, config, getApiKeyLink, labelForGetApiKey, icon }: ProviderMetadata) {
+    this.name = name;
+    this.staticModels = staticModels;
+    this.config = config;
+    this.getApiKeyLink = getApiKeyLink;
+    this.labelForGetApiKey = labelForGetApiKey;
+    this.icon = icon;
+  }
 
   /**
    * Convert Cloudflare Env bindings to a plain Record<string, string>.

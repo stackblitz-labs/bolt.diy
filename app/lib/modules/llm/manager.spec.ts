@@ -3,9 +3,10 @@ import { BaseProvider } from './base-provider';
 import { LLMManager } from './manager';
 
 class FakeProvider extends BaseProvider {
-  name = 'FakeProvider';
-  staticModels = [];
-  config = { apiTokenKey: 'FAKE_API_KEY' };
+  constructor() {
+    super({ name: 'FakeProvider', staticModels: [], config: { apiTokenKey: 'FAKE_API_KEY' } });
+  }
+
   getModelInstance(_options: any): any {
     throw new Error('not implemented');
   }

@@ -1,5 +1,6 @@
 import type { LanguageModel } from 'ai';
 import { BaseProvider, getOpenAILikeModel } from '~/lib/modules/llm/base-provider';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 import { logger } from '~/utils/logger';
@@ -9,16 +10,9 @@ interface OpenAIModelsResponse {
 }
 
 export default class OpenAILikeProvider extends BaseProvider {
-  name = 'OpenAILike';
-  getApiKeyLink = undefined;
-
-  config = {
-    baseUrlKey: 'OPENAI_LIKE_API_BASE_URL',
-    apiTokenKey: 'OPENAI_LIKE_API_KEY',
-    modelsKey: 'OPENAI_LIKE_API_MODELS',
-  };
-
-  staticModels: ModelInfo[] = [];
+  constructor() {
+    super(PROVIDER_METADATA.OpenAILike);
+  }
 
   async getDynamicModels(
     apiKeys?: Record<string, string>,

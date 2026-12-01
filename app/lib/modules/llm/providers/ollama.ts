@@ -2,6 +2,7 @@ import { wrapLanguageModel, type LanguageModel } from 'ai';
 import { createOllama } from 'ollama-ai-provider-v2';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
 import { getEnv } from '~/lib/modules/llm/env';
+import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
 import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 import { logger } from '~/utils/logger';
@@ -29,17 +30,9 @@ export interface OllamaApiResponse {
 }
 
 export default class OllamaProvider extends BaseProvider {
-  name = 'Ollama';
-  getApiKeyLink = 'https://ollama.com/download';
-  labelForGetApiKey = 'Download Ollama';
-  icon = 'i-ph:cloud-arrow-down';
-
-  config = {
-    baseUrlKey: 'OLLAMA_API_BASE_URL',
-    baseUrl: 'http://127.0.0.1:11434',
-  };
-
-  staticModels: ModelInfo[] = [];
+  constructor() {
+    super(PROVIDER_METADATA.Ollama);
+  }
 
   getDefaultNumCtx(serverEnv?: Env): number {
     const envRecord = this.convertEnvToRecord(serverEnv);

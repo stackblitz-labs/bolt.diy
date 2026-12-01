@@ -63,6 +63,14 @@ function openChatDatabase(version?: number): Promise<IDBDatabase> {
   });
 }
 
+export function hasChats(db: IDBDatabase): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('chats', 'readonly').objectStore('chats').openKeyCursor();
+    request.onsuccess = () => resolve(request.result !== null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 export async function getAll(db: IDBDatabase): Promise<ChatHistoryItem[]> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('chats', 'readonly');

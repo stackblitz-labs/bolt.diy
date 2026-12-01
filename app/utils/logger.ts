@@ -124,39 +124,19 @@ function getColorForLevel(level: DebugLevel): string {
 
 export const renderLogger = createScopedLogger('Render');
 
-// Debug logging integration
-let debugLogger: any = null;
+type LogMessageLevel = Exclude<DebugLevel, 'none'>;
 
-// Lazy load debug logger to avoid circular dependencies
-const getDebugLogger = () => {
-  if (!debugLogger && typeof window !== 'undefined') {
-    try {
-      // Use dynamic import asynchronously but don't block the function
-      import('./debugLogger')
-        .then(({ debugLogger: loggerInstance }) => {
-          debugLogger = loggerInstance;
-        })
-        .catch(() => {
-          // Debug logger not available, skip integration
-        });
-    } catch {
-      // Debug logger not available, skip integration
-    }
-  }
+let captureDebugLog: ((level: LogMessageLevel, scope: string | undefined, messages: any[]) => void) | undefined;
 
-  return debugLogger;
-};
+export function setDebugLogCapture(handler: typeof captureDebugLog) {
+  captureDebugLog = handler;
+}
 
 // Override the log function to also capture to debug logger
 
-function logWithDebugCapture(level: DebugLevel, scope: string | undefined, messages: any[]) {
+function logWithDebugCapture(level: LogMessageLevel, scope: string | undefined, messages: any[]) {
   // Call original log function (the one that does the actual console logging)
   log(level, scope, messages);
 
-  // Also capture to debug logger if available
-  const debug = getDebugLogger();
-
-  if (debug) {
-    debug.captureLog(level, scope, messages);
-  }
+  captureDebugLog?.(level, scope, messages);
 }
