@@ -26,114 +26,94 @@ export const TabTile: React.FC<TabTileProps> = ({
   className,
   children,
 }: TabTileProps) => {
+  const Icon = TAB_ICONS[tab.id];
+
+  const tile = (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={isLoading}
+      className={classNames(
+        'relative flex min-h-[160px] w-full flex-col items-center justify-center rounded-xl border border-bolt-elements-borderColor p-4',
+        'bg-bolt-elements-background-depth-2',
+        'group cursor-pointer',
+        'hover:bg-bolt-elements-background-depth-3',
+        'transition-colors duration-100 ease-out',
+        isActive && 'bg-purple-500/5 dark:bg-purple-500/10',
+        isLoading && 'cursor-wait opacity-70',
+        className,
+      )}
+    >
+      <span
+        className={classNames(
+          'flex h-14 w-14 items-center justify-center rounded-xl',
+          'bg-bolt-elements-background-depth-3 ring-1 ring-bolt-elements-borderColor',
+          'group-hover:bg-purple-100 dark:group-hover:bg-gray-700/80',
+          'group-hover:ring-purple-200 dark:group-hover:ring-purple-800/30',
+          'transition-all duration-100 ease-out',
+          isActive && 'bg-purple-500/10 dark:bg-purple-500/10 ring-purple-500/30 dark:ring-purple-500/20',
+        )}
+      >
+        <Icon
+          className={classNames(
+            'h-8 w-8 text-bolt-elements-textSecondary',
+            'group-hover:text-purple-500 dark:group-hover:text-purple-400/80',
+            'transition-colors duration-100 ease-out',
+            isActive && 'text-purple-500 dark:text-purple-400/90',
+          )}
+        />
+      </span>
+
+      <span
+        className={classNames(
+          'mb-2 mt-4 text-[15px] font-medium leading-snug text-bolt-elements-textPrimary',
+          'group-hover:text-purple-600 dark:group-hover:text-purple-300/90',
+          'transition-colors duration-100 ease-out',
+          isActive && 'text-purple-500 dark:text-purple-400/90',
+        )}
+      >
+        {TAB_LABELS[tab.id]}
+      </span>
+      {description && (
+        <span
+          className={classNames(
+            'max-w-[85%] text-center text-[13px] leading-relaxed text-bolt-elements-textSecondary',
+            'group-hover:text-purple-500 dark:group-hover:text-purple-400/70',
+            'transition-colors duration-100 ease-out',
+            isActive && 'text-purple-400 dark:text-purple-400/80',
+          )}
+        >
+          {description}
+        </span>
+      )}
+
+      {hasUpdate && (
+        <span className="absolute top-4 right-4 h-2 w-2 animate-pulse rounded-full bg-purple-500 dark:bg-purple-400" />
+      )}
+      {children}
+    </button>
+  );
+
+  if (!statusMessage && !hasUpdate) {
+    return tile;
+  }
+
   return (
     <Tooltip.Provider delayDuration={0}>
       <Tooltip.Root>
-        <Tooltip.Trigger asChild>
-          <div className={classNames('min-h-[160px] list-none', className || '')}>
-            <div className="relative h-full rounded-xl border border-bolt-elements-borderColor">
-              <div
-                onClick={onClick}
-                className={classNames(
-                  'relative flex flex-col items-center justify-center h-full p-4 rounded-lg',
-                  'bg-bolt-elements-background-depth-2',
-                  'group cursor-pointer',
-                  'hover:bg-bolt-elements-background-depth-3',
-                  'transition-colors duration-100 ease-out',
-                  isActive ? 'bg-purple-500/5 dark:bg-purple-500/10' : '',
-                  isLoading ? 'cursor-wait opacity-70 pointer-events-none' : '',
-                )}
-              >
-                {/* Icon */}
-                <div
-                  className={classNames(
-                    'relative',
-                    'w-14 h-14',
-                    'flex items-center justify-center',
-                    'rounded-xl',
-                    'bg-bolt-elements-background-depth-3',
-                    'ring-1 ring-bolt-elements-borderColor',
-                    'group-hover:bg-purple-100 dark:group-hover:bg-gray-700/80',
-                    'group-hover:ring-purple-200 dark:group-hover:ring-purple-800/30',
-                    'transition-all duration-100 ease-out',
-                    isActive ? 'bg-purple-500/10 dark:bg-purple-500/10 ring-purple-500/30 dark:ring-purple-500/20' : '',
-                  )}
-                >
-                  {(() => {
-                    const IconComponent = TAB_ICONS[tab.id];
-                    return (
-                      <IconComponent
-                        className={classNames(
-                          'w-8 h-8',
-                          'text-bolt-elements-textSecondary',
-                          'group-hover:text-purple-500 dark:group-hover:text-purple-400/80',
-                          'transition-colors duration-100 ease-out',
-                          isActive ? 'text-purple-500 dark:text-purple-400/90' : '',
-                        )}
-                      />
-                    );
-                  })()}
-                </div>
-
-                {/* Label and Description */}
-                <div className="flex flex-col items-center mt-4 w-full">
-                  <h3
-                    className={classNames(
-                      'text-[15px] font-medium leading-snug mb-2',
-                      'text-bolt-elements-textPrimary',
-                      'group-hover:text-purple-600 dark:group-hover:text-purple-300/90',
-                      'transition-colors duration-100 ease-out',
-                      isActive ? 'text-purple-500 dark:text-purple-400/90' : '',
-                    )}
-                  >
-                    {TAB_LABELS[tab.id]}
-                  </h3>
-                  {description && (
-                    <p
-                      className={classNames(
-                        'text-[13px] leading-relaxed',
-                        'text-bolt-elements-textSecondary',
-                        'max-w-[85%]',
-                        'text-center',
-                        'group-hover:text-purple-500 dark:group-hover:text-purple-400/70',
-                        'transition-colors duration-100 ease-out',
-                        isActive ? 'text-purple-400 dark:text-purple-400/80' : '',
-                      )}
-                    >
-                      {description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Update Indicator with Tooltip */}
-                {hasUpdate && (
-                  <>
-                    <div className="absolute top-4 right-4 w-2 h-2 rounded-full bg-purple-500 dark:bg-purple-400 animate-pulse" />
-                    <Tooltip.Portal>
-                      <Tooltip.Content
-                        className={classNames(
-                          'px-3 py-1.5 rounded-lg',
-                          'bg-[#18181B] text-white',
-                          'text-sm font-medium',
-                          'select-none',
-                          'z-[100]',
-                        )}
-                        side="top"
-                        sideOffset={5}
-                      >
-                        {statusMessage}
-                        <Tooltip.Arrow className="fill-[#18181B]" />
-                      </Tooltip.Content>
-                    </Tooltip.Portal>
-                  </>
-                )}
-
-                {/* Children (e.g. Beta Label) */}
-                {children}
-              </div>
-            </div>
-          </div>
-        </Tooltip.Trigger>
+        <Tooltip.Trigger asChild>{tile}</Tooltip.Trigger>
+        {hasUpdate && (
+          <Tooltip.Portal>
+            <Tooltip.Content
+              className="z-[102] select-none rounded-lg bg-[#18181B] px-3 py-1.5 text-sm font-medium text-white"
+              side="top"
+              sideOffset={5}
+            >
+              {statusMessage}
+              <Tooltip.Arrow className="fill-[#18181B]" />
+            </Tooltip.Content>
+          </Tooltip.Portal>
+        )}
       </Tooltip.Root>
     </Tooltip.Provider>
   );

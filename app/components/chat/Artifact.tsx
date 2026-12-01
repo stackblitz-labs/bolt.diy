@@ -2,29 +2,12 @@ import { useStore } from '@nanostores/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { computed, map } from 'nanostores';
 import { memo, useEffect, useRef, useState } from 'react';
-import { createHighlighter, type Highlighter } from 'shiki';
+import { CodeBlock } from './CodeBlock';
 import type { ActionState } from '~/lib/runtime/action-runner';
-import { sanitizeCodeHtml } from '~/lib/security/sanitize';
 import { workbenchStore } from '~/lib/stores/workbench';
 import { classNames } from '~/utils/classNames';
 import { WORK_DIR } from '~/utils/constants';
 import { cubicEasingFn } from '~/utils/easings';
-
-const highlighterOptions = {
-  langs: ['shell'],
-  themes: ['light-plus', 'dark-plus'],
-};
-
-/*
- * `import.meta.hot` can be present without `data` outside a Vite dev server, so
- * the optional chain has to cover `data` too.
- */
-const shellHighlighter: Highlighter =
-  import.meta.hot?.data?.shellHighlighter ?? (await createHighlighter(highlighterOptions));
-
-if (import.meta.hot?.data) {
-  import.meta.hot.data.shellHighlighter = shellHighlighter;
-}
 
 interface ArtifactProps {
   messageId: string;
@@ -187,27 +170,6 @@ export const Artifact = memo(({ artifactId }: ArtifactProps) => {
   );
 });
 
-interface ShellCodeBlockProps {
-  classsName?: string;
-  code: string;
-}
-
-function ShellCodeBlock({ classsName, code }: ShellCodeBlockProps) {
-  return (
-    <div
-      className={classNames('text-xs', classsName)}
-      dangerouslySetInnerHTML={{
-        __html: sanitizeCodeHtml(
-          shellHighlighter.codeToHtml(code, {
-            lang: 'shell',
-            theme: 'dark-plus',
-          }),
-        ),
-      }}
-    ></div>
-  );
-}
-
 interface ActionListProps {
   actions: ActionState[];
 }
@@ -289,11 +251,13 @@ const ActionList = memo(({ actions }: ActionListProps) => {
                 ) : null}
               </div>
               {(type === 'shell' || type === 'start') && (
-                <ShellCodeBlock
-                  classsName={classNames('mt-1', {
+                <CodeBlock
+                  className={classNames('mt-1 text-xs', {
                     'mb-3.5': !isLast,
                   })}
                   code={content}
+                  language="shell"
+                  disableCopy
                 />
               )}
             </motion.li>

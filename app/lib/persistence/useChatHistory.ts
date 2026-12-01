@@ -1,7 +1,8 @@
+import type { FileSystemTree } from '@webcontainer/api';
 import { generateId, type UIMessage } from 'ai';
 import { atom } from 'nanostores';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { useLoaderData, useNavigate, useParams, useSearchParams, type NavigateFunction } from 'react-router';
+import { useNavigate, useParams, useSearchParams, type NavigateFunction } from 'react-router';
 import { toast } from 'react-toastify';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatSaveQueue } from './chatSaveQueue';
@@ -22,6 +23,7 @@ import type { FileMap } from '~/lib/stores/files';
 import { logStore } from '~/lib/stores/logs'; // Import logStore
 import { workbenchStore } from '~/lib/stores/workbench';
 import { webcontainer } from '~/lib/webcontainer';
+import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 import type { ContextAnnotation } from '~/types/context';
 import { MODEL_REGEX, PROVIDER_REGEX, WORK_DIR } from '~/utils/constants';
 import { detectProjectCommands, type ProjectCommands } from '~/utils/projectCommands';
@@ -34,6 +36,11 @@ export interface ChatHistoryItem {
   timestamp: string;
   metadata?: IChatMetadata;
 }
+
+export type ChatHistoryEntry = Pick<ChatHistoryItem, 'id' | 'timestamp'> & {
+  urlId: string;
+  description: string;
+};
 
 export function getChatHistoryTitle({ description, messages }: Pick<ChatHistoryItem, 'description' | 'messages'>) {
   if (description?.trim()) {
@@ -71,9 +78,7 @@ function serializeFilesystemTransition<T>(operation: () => Promise<T>): Promise<
 
 export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean } = {}) {
   const navigate = useNavigate();
-  const { id: paramId } = useParams<{ id?: string }>();
-  const loaderData = useLoaderData<{ id?: string }>() as { id?: string } | undefined;
-  const mixedId = paramId ?? loaderData?.id;
+  const { id: mixedId } = useParams<{ id?: string }>();
   const [searchParams] = useSearchParams();
 
   const [archivedMessages, setArchivedMessages] = useState<UIMessage[]>([]);
@@ -474,87 +479,85 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
     [db],
   );
 
-  const restoreSnapshot = useCallback(async (snapshot?: Snapshot, isCurrentLoad: () => boolean = () => true) => {
+  const restoreSnapshot = useCallback(async (snapshot: Snapshot, isCurrentLoad: () => boolean) => {
+    const entries = Object.entries(snapshot.files ?? {});
+
+    if (!entries.some(([, entry]) => entry)) {
+      return;
+    }
+
     await serializeFilesystemTransition(async () => {
-      // const snapshotStr = localStorage.getItem(`snapshot:${id}`); // Remove localStorage usage
+      if (!isCurrentLoad()) {
+        return;
+      }
+
       const container = await webcontainer;
 
       if (!isCurrentLoad()) {
         return;
       }
 
-      const validSnapshot = snapshot || { chatIndex: '', files: {} };
-
-      if (!validSnapshot?.files) {
-        return;
-      }
-
-      const entries = Object.entries(validSnapshot.files);
-      const directories = new Set<string>();
+      const tree: FileSystemTree = Object.create(null);
       const restoredFiles: FileMap = {};
-
-      const getContainerPath = (filePath: string) => {
-        const workdirPrefix = `${container.workdir}/`;
-
-        if (filePath.startsWith(workdirPrefix)) {
-          return filePath.slice(workdirPrefix.length);
-        }
-
-        /*
-         * WebContainer filesystem methods resolve paths relative to the project
-         * workdir; a leading slash would instead target the container root.
-         */
-        return filePath.replace(/^\/+/, '');
-      };
+      const workdirPrefix = container.workdir + '/';
 
       for (const [filePath, value] of entries) {
-        if (value?.type === 'folder') {
-          const relativePath = getContainerPath(filePath);
-          await container.fs.mkdir(relativePath, { recursive: true });
-          directories.add(relativePath);
-          restoredFiles[`${container.workdir}/${relativePath}`] = value;
-
-          if (!isCurrentLoad()) {
-            return;
-          }
+        if (!value) {
+          continue;
         }
+
+        const relativePath = filePath.startsWith(workdirPrefix) ? filePath.slice(workdirPrefix.length) : filePath;
+        const segments = relativePath.split('/').filter((segment) => segment && segment !== '.');
+        const name = segments.pop();
+
+        if (!name) {
+          continue;
+        }
+
+        if (name === '..' || segments.includes('..')) {
+          throw new Error('Invalid snapshot path: ' + filePath);
+        }
+
+        let directory = tree;
+
+        for (const segment of segments) {
+          const entry = (directory[segment] ??= { directory: Object.create(null) });
+
+          if (!('directory' in entry)) {
+            throw new Error('Invalid snapshot directory: ' + filePath);
+          }
+
+          directory = entry.directory;
+        }
+
+        if (value.type === 'folder') {
+          directory[name] ??= { directory: Object.create(null) };
+        } else {
+          directory[name] = {
+            file: {
+              contents: value.isBinary
+                ? Uint8Array.from(atob(value.content), (character) => character.charCodeAt(0))
+                : value.content,
+            },
+          };
+        }
+
+        restoredFiles[workdirPrefix + [...segments, name].join('/')] = value;
       }
 
-      for (const [filePath, value] of entries) {
-        if (value?.type === 'file') {
-          const relativePath = getContainerPath(filePath);
-          const parent = relativePath.slice(0, Math.max(0, relativePath.lastIndexOf('/')));
+      // A single mount avoids one filesystem round trip per entry.
+      markWorkspaceUsed(container);
+      await container.mount(tree);
 
-          if (parent && !directories.has(parent)) {
-            await container.fs.mkdir(parent, { recursive: true });
-            directories.add(parent);
-
-            if (!isCurrentLoad()) {
-              return;
-            }
-          }
-
-          if (value.isBinary) {
-            const binaryContent = Uint8Array.from(atob(value.content), (character) => character.charCodeAt(0));
-            await container.fs.writeFile(relativePath, binaryContent);
-          } else {
-            await container.fs.writeFile(relativePath, value.content, { encoding: 'utf8' });
-          }
-
-          restoredFiles[`${container.workdir}/${relativePath}`] = value;
-
-          if (!isCurrentLoad()) {
-            return;
-          }
-        }
+      if (isCurrentLoad()) {
+        workbenchStore.files.set({ ...workbenchStore.files.get(), ...restoredFiles });
       }
-
-      workbenchStore.files.set({ ...workbenchStore.files.get(), ...restoredFiles });
     });
   }, []);
 
   return {
     ready,
+    openingSavedChat: Boolean(mixedId && !ready),
     initialMessages,
     archivedMessages,
     restoredProject,

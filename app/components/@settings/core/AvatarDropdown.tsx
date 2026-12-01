@@ -28,8 +28,7 @@ export const AvatarDropdown = ({ onSelectTab, onOpenDocs }: AvatarDropdownProps)
               src={profile?.avatar || DEFAULT_AVATAR}
               alt=""
               className="h-full w-full object-cover"
-              loading="eager"
-              decoding="sync"
+              decoding="async"
             />
           </span>
           <span className="min-w-0 truncate text-sm font-medium text-bolt-elements-textPrimary">

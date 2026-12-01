@@ -22,6 +22,7 @@ import {
   clearCache,
   clearAllLocksForChat,
 } from '~/lib/persistence/lockedFiles';
+import { hasUsedWorkspace, markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 import { bufferWatchEvents } from '~/utils/buffer';
 import { WORK_DIR } from '~/utils/constants';
 import { computeFileModifications } from '~/utils/diff';
@@ -599,7 +600,7 @@ export class FilesStore {
    * while those files were still on disk would keep serving them from the
    * preview and fold them into the incoming chat's snapshot.
    */
-  async reset({ clearContainer = true } = {}) {
+  async reset({ clearContainer = true, skipUnusedWorkspace = false } = {}) {
     this.files.set({});
     this.#modifiedFiles.clear();
     this.#deletedPaths.clear();
@@ -610,6 +611,10 @@ export class FilesStore {
     }
 
     const container = await this.#webcontainer;
+
+    if (skipUnusedWorkspace && !hasUsedWorkspace(container)) {
+      return;
+    }
 
     try {
       for (const entry of await container.fs.readdir('.')) {
@@ -637,6 +642,8 @@ export class FilesStore {
       }
 
       const parentPath = path.dirname(relativePath);
+
+      markWorkspaceUsed(webcontainer);
 
       if (parentPath !== '.') {
         await webcontainer.fs.mkdir(parentPath, { recursive: true });
@@ -876,6 +883,8 @@ export class FilesStore {
 
       const dirPath = path.dirname(relativePath);
 
+      markWorkspaceUsed(webcontainer);
+
       if (dirPath !== '.') {
         await webcontainer.fs.mkdir(dirPath, { recursive: true });
       }
@@ -926,6 +935,7 @@ export class FilesStore {
         throw new Error(`EINVAL: invalid folder path, create '${relativePath}'`);
       }
 
+      markWorkspaceUsed(webcontainer);
       await webcontainer.fs.mkdir(relativePath, { recursive: true });
 
       this.files.setKey(folderPath, { type: 'folder' });

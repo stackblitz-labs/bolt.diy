@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { memo, useMemo, useState, useEffect, useRef } from 'react';
-import { createHighlighter, type Highlighter } from 'shiki';
+import { CodeBlock } from './CodeBlock';
 import { Markdown } from './Markdown';
 import { getToolDisplayError, getToolDisplayState } from './toolActivity';
 import { isAgentPlan, isServerAgentTool } from '~/lib/common/agentLoop';
@@ -15,7 +15,6 @@ import {
   isToolResultPart,
   type AnyPart,
 } from '~/lib/persistence/messageMigration';
-import { sanitizeCodeHtml } from '~/lib/security/sanitize';
 import { themeStore, type Theme } from '~/lib/stores/theme';
 import { useToolAccessStore } from '~/lib/stores/toolAccess';
 import type { ToolCallAnnotation } from '~/types/context';
@@ -23,19 +22,6 @@ import { getThemeMode } from '~/types/theme';
 import { classNames } from '~/utils/classNames';
 import { TOOL_EXECUTION_APPROVAL } from '~/utils/constants';
 import { cubicEasingFn } from '~/utils/easings';
-import { logger } from '~/utils/logger';
-
-const highlighterOptions = {
-  langs: ['json'],
-  themes: ['light-plus', 'dark-plus'],
-};
-
-const jsonHighlighter: Highlighter =
-  import.meta.hot?.data.jsonHighlighter ?? (await createHighlighter(highlighterOptions));
-
-if (import.meta.hot) {
-  import.meta.hot.data.jsonHighlighter = jsonHighlighter;
-}
 
 interface JsonCodeBlockProps {
   className?: string;
@@ -60,38 +46,19 @@ function JsonCodeBlock({ className, code, theme }: JsonCodeBlockProps) {
   let formattedCode = typeof code === 'string' ? code : (JSON.stringify(code ?? null, null, 2) ?? '');
 
   try {
-    if (typeof formattedCode === 'object') {
-      formattedCode = JSON.stringify(formattedCode, null, 2);
-    } else if (typeof formattedCode === 'string') {
-      // Attempt to parse and re-stringify for formatting
-      try {
-        const parsed = JSON.parse(formattedCode);
-        formattedCode = JSON.stringify(parsed, null, 2);
-      } catch {
-        // Leave as is if not JSON
-      }
-    }
-  } catch (e) {
-    // If parsing fails, keep original code
-    logger.error('Failed to parse JSON', { error: e });
+    formattedCode = JSON.stringify(JSON.parse(formattedCode), null, 2);
+  } catch {
+    // Tool output can also contain plain text.
   }
 
   return (
-    <div
+    <CodeBlock
       className={classNames('text-xs rounded-md overflow-hidden mcp-tool-invocation-code', className)}
-      dangerouslySetInnerHTML={{
-        __html: sanitizeCodeHtml(
-          jsonHighlighter.codeToHtml(formattedCode, {
-            lang: 'json',
-            theme: getThemeMode(theme) === 'dark' ? 'dark-plus' : 'light-plus',
-          }),
-        ),
-      }}
-      style={{
-        padding: '0',
-        margin: '0',
-      }}
-    ></div>
+      code={formattedCode}
+      language="json"
+      theme={getThemeMode(theme) === 'dark' ? 'dark-plus' : 'light-plus'}
+      disableCopy
+    />
   );
 }
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { toast } from 'react-toastify';
 import { setSecureCookie } from '~/lib/api/secure-cookies';
 import { webcontainer as webcontainerPromise } from '~/lib/webcontainer';
+import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 
 const lookupSavedPassword = (url: string) => {
   const domain = url.split('/')[2];
@@ -214,11 +215,16 @@ const getFs = (
         // Handle encoding properly based on data type
         if (data instanceof Uint8Array) {
           // For binary data, don't pass encoding
+          markWorkspaceUsed(webcontainer);
+
           const result = await webcontainer.fs.writeFile(relativePath, data);
+
           return result;
         } else {
           // For text data, use the encoding if provided
           const encoding = options?.encoding || 'utf8';
+          markWorkspaceUsed(webcontainer);
+
           const result = await webcontainer.fs.writeFile(relativePath, data, encoding);
 
           return result;
@@ -231,6 +237,8 @@ const getFs = (
       const relativePath = pathUtils.relative(webcontainer.workdir, path);
 
       try {
+        markWorkspaceUsed(webcontainer);
+
         const result = await webcontainer.fs.mkdir(relativePath, { ...options, recursive: true });
 
         return result;

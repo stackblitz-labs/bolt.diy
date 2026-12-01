@@ -3,10 +3,12 @@ import { atom } from 'nanostores';
 import { withResolvers } from './promises';
 import { expoUrlAtom } from '~/lib/stores/qrCodeStore';
 import { recordTerminalCommand } from '~/lib/stores/terminalContext';
+import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 import type { ITerminal } from '~/types/terminal';
 
 export async function newShellProcess(webcontainer: WebContainer, terminal: ITerminal, terminalName = 'Terminal') {
   const args: string[] = [];
+  markWorkspaceUsed(webcontainer);
 
   // we spawn a JSH process with a fallback cols and rows in case the process is not attached yet to a visible terminal
   const process = await webcontainer.spawn('/bin/jsh', ['--osc', ...args], {
@@ -178,6 +180,7 @@ export class BoltShell {
 
   async newBoltShellProcess(webcontainer: WebContainer, terminal: ITerminal) {
     const args: string[] = [];
+    markWorkspaceUsed(webcontainer);
 
     const process = await webcontainer.spawn('/bin/jsh', ['--osc', ...args], {
       terminal: {

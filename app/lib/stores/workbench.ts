@@ -277,7 +277,7 @@ export class WorkbenchStore {
     this.#reloadedMessages.clear();
 
     // A fresh container cannot have any outgoing project files to clear.
-    await this.#filesStore.reset({ clearContainer: webcontainerContext.loaded });
+    await this.#filesStore.reset({ clearContainer: webcontainerContext.loaded, skipUnusedWorkspace: true });
   }
 
   toggleTerminal(value?: boolean) {

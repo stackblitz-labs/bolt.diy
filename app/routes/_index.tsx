@@ -10,8 +10,6 @@ export const meta: MetaFunction = () => {
   return [{ title: 'Bolt' }, { name: 'description', content: 'Talk with Bolt, an AI assistant from StackBlitz' }];
 };
 
-export const loader = () => Response.json({});
-
 /**
  * Landing page component for Bolt
  * Note: Settings functionality should ONLY be accessed through the sidebar menu.

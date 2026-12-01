@@ -10,19 +10,23 @@ const snapshotCache = new Map<string, Promise<Snapshot | undefined>>();
  * Prefetch chat messages and snapshot from IndexedDB on hover.
  * This primes the in-memory cache before the user clicks to switch chats.
  */
-export function prefetchChat(database: IDBDatabase | undefined, id: string) {
+export function prefetchChat(database: IDBDatabase | undefined, id: string, recordId?: string) {
   if (!database || !id) {
     return;
   }
 
-  const messages = messageCache.get(id) ?? getMessages(database, id);
-  messageCache.set(id, messages);
+  const messages = getCachedMessages(database, id);
+
+  if (recordId) {
+    void getCachedSnapshot(database, recordId).catch(() => undefined);
+    void messages.catch(() => undefined);
+
+    return;
+  }
 
   void messages
     .then((chat) => {
-      if (chat && !snapshotCache.has(chat.id)) {
-        snapshotCache.set(chat.id, getSnapshot(database, chat.id));
-      }
+      return chat && getCachedSnapshot(database, chat.id);
     })
     .catch(() => undefined);
 }
@@ -40,6 +44,12 @@ export async function getCachedMessages(database: IDBDatabase, id: string): Prom
   const promise = getMessages(database, id);
   messageCache.set(id, promise);
 
+  void promise.catch(() => {
+    if (messageCache.get(id) === promise) {
+      messageCache.delete(id);
+    }
+  });
+
   return promise;
 }
 
@@ -55,6 +65,12 @@ export async function getCachedSnapshot(database: IDBDatabase, id: string): Prom
 
   const promise = getSnapshot(database, id);
   snapshotCache.set(id, promise);
+
+  void promise.catch(() => {
+    if (snapshotCache.get(id) === promise) {
+      snapshotCache.delete(id);
+    }
+  });
 
   return promise;
 }

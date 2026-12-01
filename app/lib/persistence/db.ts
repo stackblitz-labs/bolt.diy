@@ -71,20 +71,14 @@ export function hasChats(db: IDBDatabase): Promise<boolean> {
   });
 }
 
-export async function getAll(db: IDBDatabase): Promise<ChatHistoryItem[]> {
+export async function getAllChatRecords(db: IDBDatabase): Promise<ChatHistoryItem[]> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('chats', 'readonly');
     const store = transaction.objectStore('chats');
     const request = store.getAll();
 
-    /*
-     * Chats persisted by v4 have no `parts`. convertToModelMessages reads
-     * message.parts directly, so anything handed to useChat must be migrated
-     * first. migrateLegacyMessages is idempotent, so re-reading a chat that was
-     * already migrated on disk is a no-op.
-     */
-    request.onsuccess = () =>
-      resolve((request.result as ChatHistoryItem[]).map(migrateChatMessages) as ChatHistoryItem[]);
+    // The sidebar only needs metadata. The readers used to open chats still migrate their messages.
+    request.onsuccess = () => resolve(request.result as ChatHistoryItem[]);
     request.onerror = () => reject(request.error);
   });
 }

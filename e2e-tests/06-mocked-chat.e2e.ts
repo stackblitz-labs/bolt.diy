@@ -77,6 +77,8 @@ test('shows the saved transcript when opening and reloading a chat with a projec
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Agent' })).toBeVisible();
 
+  await page.route(/\/chat\/[^/]+\.data(?:\?|$)/, (route) => route.abort());
+
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -126,13 +128,25 @@ test('shows the saved transcript when opening and reloading a chat with a projec
       }),
   );
 
-  await page.mouse.move(1, 120);
-  await page.getByRole('link', { name: 'Saved project' }).click();
-  await expect(page).toHaveURL(/\/chat\/saved-project$/);
+  const { promise: workbenchCanLoad, resolve: releaseWorkbench } = Promise.withResolvers<void>();
+  await page.route(/\/Workbench\.client(?:\.tsx|-[-\w]+\.js)(?:\?|$)/, async (route) => {
+    await workbenchCanLoad;
+    await route.continue();
+  });
 
-  for (const text of ['Original saved prompt', 'Original saved reply', 'Follow-up saved prompt', 'saved.txt']) {
-    await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+  try {
+    await page.mouse.move(1, 120);
+    await page.getByRole('link', { name: 'Saved project' }).click();
+    await expect(page).toHaveURL(/\/chat\/saved-project$/);
+
+    for (const text of ['Original saved prompt', 'Original saved reply', 'Follow-up saved prompt']) {
+      await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+    }
+  } finally {
+    releaseWorkbench();
   }
+
+  await expect(page.getByText('saved.txt', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('obsolete.txt', { exact: true })).toHaveCount(0);
 
   await page.reload();
@@ -163,4 +177,7 @@ test('shows the saved transcript when opening and reloading a chat with a projec
   await page.getByRole('link', { name: 'Build my saved portfolio', exact: true }).click();
   await expect(page).toHaveURL(/\/chat\/2$/);
   await expect(page.getByText('This older conversation was saved.', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open workbench', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Files', exact: true })).toBeVisible();
 });
