@@ -12,7 +12,7 @@ const logger = createScopedLogger('LLMManager');
  * Providers exposed to the app. Every other provider in ./registry stays
  * unregistered, so its models never reach the model picker.
  */
-const ENABLED_PROVIDERS = new Set(PROVIDER_LIST.map(({ name }) => name));
+const ENABLED_PROVIDERS = new Set([...PROVIDER_LIST.map(({ name }) => name), 'SebAI']);
 
 export class LLMManager {
   private static _instance: LLMManager;
