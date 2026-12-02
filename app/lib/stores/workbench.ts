@@ -375,10 +375,24 @@ export class WorkbenchStore {
         await this.#filesStore.restoreFiles([...files.values()]);
       }
 
+      const completedByArtifact = new Map<string, string[]>();
+
       for (const data of actions) {
-        if (data.action.type === 'file') {
-          this.#getArtifact(data.artifactId)?.runner.markActionComplete(data.actionId);
+        if (data.action.type !== 'file') {
+          continue;
         }
+
+        const actionIds = completedByArtifact.get(data.artifactId);
+
+        if (actionIds) {
+          actionIds.push(data.actionId);
+        } else {
+          completedByArtifact.set(data.artifactId, [data.actionId]);
+        }
+      }
+
+      for (const [artifactId, actionIds] of completedByArtifact) {
+        this.#getArtifact(artifactId)?.runner.markActionsComplete(actionIds);
       }
 
       for (const data of actions) {
@@ -811,7 +825,16 @@ export class WorkbenchStore {
 
     this.addToExecutionQueue(() => this._addAction(data));
   }
-  async _addAction(data: ActionCallbackData) {
+
+  /**
+   * Add a replayed history action without scheduling a per-action running
+   * update. The batch restore settles the whole set with one store update.
+   */
+  addHistoryAction(data: ActionCallbackData) {
+    this.addToExecutionQueue(() => this._addAction(data, { deferStatus: true }));
+  }
+
+  async _addAction(data: ActionCallbackData, options?: { deferStatus?: boolean }) {
     const { artifactId } = data;
 
     const artifact = this.#getArtifact(artifactId);
@@ -820,7 +843,7 @@ export class WorkbenchStore {
       unreachable('Artifact not found');
     }
 
-    return artifact.runner.addAction(data);
+    return artifact.runner.addAction(data, options);
   }
 
   runAction(data: ActionCallbackData, isStreaming: boolean = false, options?: RunActionOptions) {

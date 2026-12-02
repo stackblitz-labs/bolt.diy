@@ -54,6 +54,38 @@ describe('ActionRunner file actions', () => {
     expect(webcontainer.fs.writeFile).toHaveBeenCalledWith('src/App.tsx', 'export default function App() {}');
   });
 
+  it('marks a restored batch complete with one actions update', async () => {
+    const webcontainer = {
+      workdir: '/project',
+      fs: { mkdir: vi.fn(), writeFile: vi.fn() },
+    } as unknown as WebContainer;
+
+    const runner = new ActionRunner(Promise.resolve(webcontainer), () => ({}) as BoltShell);
+    const onChange = vi.fn();
+
+    runner.actions.listen(onChange);
+    runner.addAction({
+      artifactId: 'artifact-1',
+      messageId: 'message-1',
+      actionId: 'batch-1',
+      action: { type: 'file' as const, filePath: 'src/a.ts', content: 'a' },
+    });
+    runner.addAction({
+      artifactId: 'artifact-1',
+      messageId: 'message-1',
+      actionId: 'batch-2',
+      action: { type: 'file' as const, filePath: 'src/b.ts', content: 'b' },
+    });
+
+    onChange.mockClear();
+    runner.markActionsComplete(['batch-1', 'batch-2']);
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(runner.actions.get()['batch-1']).toMatchObject({ status: 'complete', executed: true });
+    expect(runner.actions.get()['batch-2']).toMatchObject({ status: 'complete', executed: true });
+    expect(webcontainer.fs.writeFile).not.toHaveBeenCalled();
+  });
+
   it('can mark a restored action complete without writing it', async () => {
     const webcontainer = {
       workdir: '/project',

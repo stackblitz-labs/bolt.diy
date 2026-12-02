@@ -15,6 +15,7 @@ vi.mock('~/lib/stores/workbench', () => ({
     addArtifact,
     updateArtifact: vi.fn(),
     addAction: vi.fn(),
+    addHistoryAction: vi.fn(),
     runAction: vi.fn(),
     restoreHistoryActions: vi.fn(async () => undefined),
   },
@@ -46,6 +47,7 @@ describe('useMessageParser.resetParsedMessages', () => {
   beforeEach(() => {
     addArtifact.mockClear();
     vi.mocked(workbenchStore.runAction).mockClear();
+    vi.mocked(workbenchStore.addHistoryAction).mockClear();
     vi.mocked(workbenchStore.restoreHistoryActions).mockClear();
   });
 

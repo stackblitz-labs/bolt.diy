@@ -21,6 +21,13 @@ let autoSelectFiles = true;
  */
 let historyActionCollector: ActionCallbackData[] | undefined;
 
+/*
+ * The parser deduplicates callbacks per message id, but the enhanced parser
+ * still rescans the full text before it notices. Keep a set so live sampling
+ * does not re-walk a large historical message that was already parsed.
+ */
+const historyParsedMessageIds = new Set<string>();
+
 const messageParser = new EnhancedStreamingMessageParser({
   callbacks: {
     onArtifactOpen: (data) => {
@@ -42,11 +49,22 @@ const messageParser = new EnhancedStreamingMessageParser({
        * Shell actions are complete when created by enhanced parser, so we wait for close
        */
       if (data.action.type === 'file') {
-        workbenchStore.addAction(data);
+        if (historyActionCollector) {
+          workbenchStore.addHistoryAction(data);
+        } else {
+          workbenchStore.addAction(data);
+        }
       }
     },
     onActionClose: (data) => {
       logger.trace('onActionClose', data.action);
+
+      if (historyActionCollector) {
+        workbenchStore.addHistoryAction(data);
+        historyActionCollector.push(data);
+
+        return;
+      }
 
       /*
        * Add non-file actions (shell, build, start, etc.) when they close
@@ -54,13 +72,6 @@ const messageParser = new EnhancedStreamingMessageParser({
        */
       if (data.action.type !== 'file') {
         workbenchStore.addAction(data);
-      }
-
-      if (historyActionCollector) {
-        workbenchStore.addAction(data);
-        historyActionCollector.push(data);
-
-        return;
       }
 
       workbenchStore.runAction(data, false, { autoSelectFile: autoSelectFiles });
@@ -89,6 +100,7 @@ export function useMessageParser() {
    */
   const resetParsedMessages = useCallback(() => {
     messageParser.reset();
+    historyParsedMessageIds.clear();
     setParsedMessages({});
   }, []);
 
@@ -109,6 +121,10 @@ export function useMessageParser() {
 
       try {
         for (const [index, message] of messages.entries()) {
+          if (historyParsedMessageIds.has(message.id)) {
+            continue;
+          }
+
           if (message.role === 'assistant' || message.role === 'user') {
             const messageText = getMessageText(message);
 
@@ -117,14 +133,17 @@ export function useMessageParser() {
               : messageText
                   .replace(/<boltArtifact\b[^>]*>[\s\S]*?<\/boltArtifact\s*>/gi, '')
                   .replace(/<boltAction\b[^>]*>[\s\S]*?<\/boltAction\s*>/gi, '');
-            const newParsedContent = messageParser.parse(
-              message.id,
-              parserText,
-              message.role === 'assistant' && !isLoading,
-            );
+            const newParsedContent =
+              message.role === 'assistant' && options?.batchActions
+                ? messageParser.parseHistory(message.id, parserText)
+                : messageParser.parse(message.id, parserText, message.role === 'assistant' && !isLoading);
 
             if (newParsedContent) {
               additions.push([index, newParsedContent]);
+            }
+
+            if (options?.batchActions) {
+              historyParsedMessageIds.add(message.id);
             }
           }
         }

@@ -248,7 +248,7 @@ describe('WorkbenchStore chat lifecycle', () => {
     const finalWrite = { type: 'file' as const, filePath: 'src/App.tsx', content: 'final' };
     const setup = { type: 'shell' as const, content: 'npm install' };
     const runAction = vi.fn(async () => undefined);
-    const markActionComplete = vi.fn();
+    const markActionsComplete = vi.fn();
 
     restoreFilesMock.mockClear();
 
@@ -256,7 +256,7 @@ describe('WorkbenchStore chat lifecycle', () => {
       runner: {
         actions: map({ first: firstWrite, final: finalWrite, setup }),
         runAction,
-        markActionComplete,
+        markActionsComplete,
       },
     } as unknown as ArtifactState);
 
@@ -270,8 +270,7 @@ describe('WorkbenchStore chat lifecycle', () => {
     expect(restoreFilesMock).toHaveBeenCalledWith([
       { path: '/home/project/src/App.tsx', content: 'final', isBinary: false },
     ]);
-    expect(markActionComplete).toHaveBeenCalledWith('first');
-    expect(markActionComplete).toHaveBeenCalledWith('final');
+    expect(markActionsComplete).toHaveBeenCalledWith(['first', 'final']);
     expect(runAction).toHaveBeenCalledTimes(1);
   });
 });

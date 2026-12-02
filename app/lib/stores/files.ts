@@ -6,7 +6,7 @@
  */
 // eslint-disable-next-line unicorn/prefer-node-protocol
 import { Buffer } from 'buffer';
-import type { PathWatcherEvent, WebContainer } from '@webcontainer/api';
+import type { FileSystemTree, PathWatcherEvent, WebContainer } from '@webcontainer/api';
 import { getEncoding } from 'istextorbinary';
 import { map, type MapStore } from 'nanostores';
 import {
@@ -67,6 +67,13 @@ export class FilesStore {
    * Keeps track of deleted files and folders to prevent them from reappearing on reload
    */
   #deletedPaths: Set<string> = import.meta.hot?.data.deletedPaths ?? new Set();
+
+  /*
+   * Batch restores write many files at once. The watcher would otherwise publish
+   * a partial file tree every buffer interval, re-rendering the tree while the
+   * restore is still in flight.
+   */
+  #suppressWatcher = false;
 
   /**
    * Map of files that matches the state of WebContainer.
@@ -778,6 +785,10 @@ export class FilesStore {
   }
 
   #processEventBuffer(events: Array<[events: PathWatcherEvent[]]>) {
+    if (this.#suppressWatcher) {
+      return;
+    }
+
     const currentFiles = this.files.get();
 
     let nextFiles: FileMap | undefined;
@@ -885,6 +896,8 @@ export class FilesStore {
 
     const webcontainer = await this.#webcontainer;
     const currentFiles = this.files.get();
+    const useMount = Object.keys(currentFiles).length === 0;
+    const tree: FileSystemTree = Object.create(null);
     const restoredFiles: FileMap = {};
     const pendingFiles: Array<{ relativePath: string; contents: string | Uint8Array }> = [];
     const directories = new Set<string>();
@@ -909,12 +922,34 @@ export class FilesStore {
         directories.add(parent);
       }
 
-      pendingFiles.push({
-        relativePath,
-        contents: file.isBinary
-          ? Uint8Array.from(atob(file.content), (character) => character.charCodeAt(0))
-          : file.content,
-      });
+      const contents = file.isBinary
+        ? Uint8Array.from(atob(file.content), (character) => character.charCodeAt(0))
+        : file.content;
+
+      pendingFiles.push({ relativePath, contents });
+
+      if (useMount) {
+        const segments = relativePath.split('/').filter(Boolean);
+        const name = segments.pop();
+
+        if (!name) {
+          continue;
+        }
+
+        let directory = tree;
+
+        for (const segment of segments) {
+          const entry = (directory[segment] ??= { directory: Object.create(null) });
+
+          if (!('directory' in entry)) {
+            throw new Error(`Invalid file path: ${file.path}`);
+          }
+
+          directory = entry.directory;
+        }
+
+        directory[name] = { file: { contents } };
+      }
 
       restoredFiles[`${workdirPrefix}${relativePath}`] = {
         type: 'file',
@@ -929,25 +964,33 @@ export class FilesStore {
     }
 
     markWorkspaceUsed(webcontainer);
+    this.#suppressWatcher = true;
 
-    await Promise.all([...directories].map((directory) => webcontainer.fs.mkdir(directory, { recursive: true })));
-
-    /*
-     * Keep a bounded number of writes in flight. Firing thousands of writes at
-     * once can stall the WebContainer worker just as badly as doing them one by
-     * one.
-     */
-    let nextIndex = 0;
-
-    const workers = Array.from({ length: Math.min(16, pendingFiles.length) }, async () => {
-      while (nextIndex < pendingFiles.length) {
-        const file = pendingFiles[nextIndex++];
-        await webcontainer.fs.writeFile(file.relativePath, file.contents);
+    try {
+      if (useMount) {
+        /*
+         * A fresh project can take the whole tree in one mount. It is much
+         * cheaper than creating and writing thousands of individual entries.
+         */
+        await webcontainer.mount(tree);
+      } else {
+        /*
+         * Keep a bounded number of filesystem requests in flight. Firing
+         * thousands of mkdir/write requests at once stalls the WebContainer
+         * worker just as badly as doing them one by one.
+         */
+        await runWithConcurrency([...directories], 16, (directory) =>
+          webcontainer.fs.mkdir(directory, { recursive: true }),
+        );
+        await runWithConcurrency(pendingFiles, 16, (file) =>
+          webcontainer.fs.writeFile(file.relativePath, file.contents),
+        );
       }
-    });
 
-    await Promise.all(workers);
-    this.files.set({ ...this.files.get(), ...restoredFiles });
+      this.files.set({ ...this.files.get(), ...restoredFiles });
+    } finally {
+      this.#suppressWatcher = false;
+    }
   }
 
   async createFile(filePath: string, content: string | Uint8Array = '') {
@@ -1110,6 +1153,19 @@ export class FilesStore {
       logger.error('Failed to persist deleted paths to localStorage', error);
     }
   }
+}
+
+async function runWithConcurrency<T>(items: T[], limit: number, task: (item: T) => Promise<unknown>) {
+  let nextIndex = 0;
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const item = items[nextIndex++];
+      await task(item);
+    }
+  });
+
+  await Promise.all(workers);
 }
 
 function isBinaryFile(buffer: Uint8Array | undefined) {

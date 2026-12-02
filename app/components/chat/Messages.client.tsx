@@ -52,7 +52,7 @@ const MessagesWithRef = forwardRef<HTMLDivElement, MessagesProps>(
 
       return archivedMessages.map((message) =>
         message.role === 'assistant'
-          ? { ...message, parsedContent: parser.parse(message.id, getMessageText(message), true) }
+          ? { ...message, parsedContent: parser.parseHistory(message.id, getMessageText(message)) }
           : message,
       );
     }, [archivedMessages]);

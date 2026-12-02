@@ -257,6 +257,48 @@ describe('EnhancedStreamingMessageParser', () => {
     );
   });
 
+  it('parses complete history artifacts without streaming character by character', () => {
+    const callbacks = {
+      onArtifactOpen: vi.fn(),
+      onArtifactClose: vi.fn(),
+      onActionOpen: vi.fn(),
+      onActionClose: vi.fn(),
+    };
+
+    const parser = new EnhancedStreamingMessageParser({ callbacks });
+
+    const input = `Before
+
+<boltArtifact id="history-artifact" title="Files" type="bundled">
+<boltAction type="file" filePath="src/a.ts">
+const a = 1;
+</boltAction>
+<boltAction type="file" filePath="src/b.ts">
+const b = 2;
+</boltAction>
+</boltArtifact>
+
+After`;
+
+    const output = parser.parseHistory('history-message', input);
+
+    expect(output).toContain('Before');
+    expect(output).toContain('After');
+    expect(output).not.toContain('boltAction');
+    expect(callbacks.onArtifactOpen).toHaveBeenCalledTimes(1);
+    expect(callbacks.onArtifactClose).toHaveBeenCalledTimes(1);
+    expect(callbacks.onActionOpen).toHaveBeenCalledTimes(2);
+    expect(callbacks.onActionClose).toHaveBeenCalledTimes(2);
+    expect(callbacks.onActionClose.mock.calls[0][0].action).toMatchObject({
+      type: 'file',
+      filePath: 'src/a.ts',
+    });
+    expect(callbacks.onActionClose.mock.calls[1][0].action).toMatchObject({
+      type: 'file',
+      filePath: 'src/b.ts',
+    });
+  });
+
   it('should not create actions for code blocks without context', () => {
     const callbacks = {
       onArtifactOpen: vi.fn(),
