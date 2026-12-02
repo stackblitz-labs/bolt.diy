@@ -205,6 +205,9 @@ importers:
       '@ai-sdk/openai':
         specifier: 4.0.121
         version: 4.0.121(zod@4.6.7)
+      '@ai-sdk/provider':
+        specifier: 4.0.39
+        version: 4.0.39
       '@ai-sdk/react':
         specifier: 4.0.180
         version: 4.0.180(react@19.3.1)(zod@4.6.7)

@@ -4,7 +4,7 @@ import type { IconType } from 'react-icons';
 import { BiCodeBlock, BiChip } from 'react-icons/bi';
 import { BsRobot, BsCloud } from 'react-icons/bs';
 import { FaCloud, FaBrain } from 'react-icons/fa';
-import { SiGoogle, SiGithub, SiHuggingface, SiPerplexity } from 'react-icons/si';
+import { SiCloudflare, SiGoogle, SiGithub, SiHuggingface, SiPerplexity } from 'react-icons/si';
 import { TbBrain, TbCloudComputing } from 'react-icons/tb';
 import { toast } from 'react-toastify';
 import { Switch } from '~/components/ui/Switch';
@@ -19,6 +19,7 @@ import { providerBaseUrlEnvKeys } from '~/utils/constants';
 type ProviderName =
   | 'AmazonBedrock'
   | 'Anthropic'
+  | 'CloudflareWorkersAI'
   | 'Cohere'
   | 'Deepseek'
   | 'Github'
@@ -37,6 +38,7 @@ type ProviderName =
 const PROVIDER_ICONS: Record<ProviderName, IconType> = {
   AmazonBedrock: FaCloud,
   Anthropic: FaBrain,
+  CloudflareWorkersAI: SiCloudflare,
   Cohere: BiChip,
   Deepseek: BiCodeBlock,
   Github: SiGithub,
@@ -54,6 +56,7 @@ const PROVIDER_ICONS: Record<ProviderName, IconType> = {
 
 // Update PROVIDER_DESCRIPTIONS to use the same type
 const PROVIDER_DESCRIPTIONS: Partial<Record<ProviderName, string>> = {
+  CloudflareWorkersAI: 'Run open models on Cloudflare Workers AI',
   Anthropic: 'Access Claude and other Anthropic models',
   Github: 'Use OpenAI models hosted through GitHub infrastructure',
   OpenAI: 'Use GPT-4, GPT-3.5, and other OpenAI models',

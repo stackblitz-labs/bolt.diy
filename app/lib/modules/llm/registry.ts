@@ -1,6 +1,7 @@
 import AmazonBedrockProvider from './providers/amazon-bedrock';
 import AnthropicProvider from './providers/anthropic';
 import CerebrasProvider from './providers/cerebras';
+import CloudflareWorkersAIProvider from './providers/cloudflare-workers-ai';
 import CohereProvider from './providers/cohere';
 import DeepseekProvider from './providers/deepseek';
 import FireworksProvider from './providers/fireworks';
@@ -24,6 +25,7 @@ import ZaiProvider from './providers/z-ai';
 export {
   AnthropicProvider,
   CerebrasProvider,
+  CloudflareWorkersAIProvider,
   CohereProvider,
   DeepseekProvider,
   FireworksProvider,

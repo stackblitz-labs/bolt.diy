@@ -74,6 +74,7 @@
     "@ai-sdk/mcp": "2.0.101",
     "@ai-sdk/mistral": "4.0.88",
     "@ai-sdk/openai": "4.0.121",
+    "@ai-sdk/provider": "4.0.39",
     "@ai-sdk/react": "4.0.180",
     "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@codemirror/autocomplete": "^6.20.4",

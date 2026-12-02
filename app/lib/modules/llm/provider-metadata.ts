@@ -173,6 +173,80 @@ export const PROVIDER_METADATA = {
       },
     ],
   },
+  CloudflareWorkersAI: {
+    name: 'CloudflareWorkersAI',
+
+    getApiKeyLink: 'https://dash.cloudflare.com/profile/api-tokens',
+
+    icon: 'i-si:cloudflare',
+
+    config: {
+      apiTokenKey: 'CLOUDFLARE_API_TOKEN',
+    },
+
+    staticModels: [
+      {
+        name: '@cf/meta/llama-3.1-8b-instruct',
+        label: 'Llama 3.1 8B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@cf/meta/llama-3.1-70b-instruct',
+        label: 'Llama 3.1 70B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@cf/meta/llama-3.2-1b-instruct',
+        label: 'Llama 3.2 1B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@cf/meta/llama-3.2-3b-instruct',
+        label: 'Llama 3.2 3B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@cf/meta/llama-3.2-11b-vision-instruct',
+        label: 'Llama 3.2 11B Vision Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@cf/meta/llama-4-scout-17b-16e-instruct',
+        label: 'Llama 4 Scout 17B',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 1000000,
+      },
+      {
+        name: '@cf/mistral/mistral-7b-instruct-v0.1',
+        label: 'Mistral 7B Instruct v0.1',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 32000,
+      },
+      {
+        name: '@cf/mistral/mistral-small-3.1-24b-instruct',
+        label: 'Mistral Small 3.1 24B',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@cf/meta/llama-3.3-70b-instruct',
+        label: 'Llama 3.3 70B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: '@hf/nousresearch/hermes-3-llama-3.1-8b',
+        label: 'Hermes 3 Llama 3.1 8B',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 128000,
+      },
+    ],
+  },
   Cohere: {
     name: 'Cohere',
 

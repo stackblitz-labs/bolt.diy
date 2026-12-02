@@ -54,11 +54,12 @@ describe('LLMManager', () => {
     const manager = LLMManager.getInstance({});
     const names = manager.getAllProviders().map((p) => p.name);
 
-    // All 22 providers should now be registered
+    // All enabled providers should now be registered
     expect(names.sort()).toEqual([
       'AmazonBedrock',
       'Anthropic',
       'Cerebras',
+      'CloudflareWorkersAI',
       'Cohere',
       'Deepseek',
       'Fireworks',
@@ -81,7 +82,7 @@ describe('LLMManager', () => {
     ]);
   });
 
-  it('registers all 22 providers including newly restored ones', () => {
+  it('registers all enabled providers including newly restored ones', () => {
     const manager = LLMManager.getInstance({});
     const names = manager.getAllProviders().map((p) => p.name);
 
@@ -92,7 +93,8 @@ describe('LLMManager', () => {
     expect(names).toContain('HuggingFace');
     expect(names).toContain('Cohere');
     expect(names).toContain('Mistral');
-    expect(names.length).toBe(22);
+    expect(names).toContain('CloudflareWorkersAI');
+    expect(names.length).toBe(23);
   });
 
   it('exposes each enabled provider via getProvider', () => {
