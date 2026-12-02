@@ -5,6 +5,8 @@ import type { ArtifactState } from './workbench';
 import { WorkbenchStore } from './workbench';
 import type { ActionCallbackData } from '~/lib/runtime/message-parser';
 
+const { restoreFiles: restoreFilesMock } = vi.hoisted(() => ({ restoreFiles: vi.fn(async () => undefined) }));
+
 vi.mock('~/lib/persistence', () => ({ description: atom(undefined) }));
 vi.mock('~/lib/webcontainer', () => ({
   webcontainer: Promise.resolve({ workdir: '/home/project' }),
@@ -16,6 +18,7 @@ vi.mock('./files', () => ({
     getFile = vi.fn((filePath: string) => this.files.get()[filePath]);
     createFile = vi.fn(async () => true);
     saveFile = vi.fn(async () => undefined);
+    restoreFiles = restoreFilesMock;
     reset() {
       return Promise.resolve();
     }
@@ -237,5 +240,38 @@ describe('WorkbenchStore chat lifecycle', () => {
     expect(runAction).not.toHaveBeenCalled();
     expect(markActionComplete).toHaveBeenCalledWith('file');
     expect(selectFile).not.toHaveBeenCalled();
+  });
+
+  it('restores replayed history files in one batch', async () => {
+    const store = new WorkbenchStore();
+    const firstWrite = { type: 'file' as const, filePath: 'src/App.tsx', content: 'first' };
+    const finalWrite = { type: 'file' as const, filePath: 'src/App.tsx', content: 'final' };
+    const setup = { type: 'shell' as const, content: 'npm install' };
+    const runAction = vi.fn(async () => undefined);
+    const markActionComplete = vi.fn();
+
+    restoreFilesMock.mockClear();
+
+    store.artifacts.setKey('history', {
+      runner: {
+        actions: map({ first: firstWrite, final: finalWrite, setup }),
+        runAction,
+        markActionComplete,
+      },
+    } as unknown as ArtifactState);
+
+    await store.restoreHistoryActions([
+      { artifactId: 'history', messageId: 'message', actionId: 'first', action: firstWrite },
+      { artifactId: 'history', messageId: 'message', actionId: 'final', action: finalWrite },
+      { artifactId: 'history', messageId: 'message', actionId: 'setup', action: setup },
+    ]);
+
+    expect(restoreFilesMock).toHaveBeenCalledTimes(1);
+    expect(restoreFilesMock).toHaveBeenCalledWith([
+      { path: '/home/project/src/App.tsx', content: 'final', isBinary: false },
+    ]);
+    expect(markActionComplete).toHaveBeenCalledWith('first');
+    expect(markActionComplete).toHaveBeenCalledWith('final');
+    expect(runAction).toHaveBeenCalledTimes(1);
   });
 });

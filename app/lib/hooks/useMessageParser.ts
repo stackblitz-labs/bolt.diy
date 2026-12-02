@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { getMessageText } from '~/lib/persistence/messageMigration';
 import { EnhancedStreamingMessageParser } from '~/lib/runtime/enhanced-message-parser';
+import type { ActionCallbackData } from '~/lib/runtime/message-parser';
 import { workbenchStore } from '~/lib/stores/workbench';
 import { createScopedLogger } from '~/utils/logger';
 
@@ -13,6 +14,12 @@ const logger = createScopedLogger('useMessageParser');
  * through the project one file at a time.
  */
 let autoSelectFiles = true;
+
+/*
+ * History actions are collected during parsing and applied as one filesystem
+ * batch instead of running the workbench action queue once per file.
+ */
+let historyActionCollector: ActionCallbackData[] | undefined;
 
 const messageParser = new EnhancedStreamingMessageParser({
   callbacks: {
@@ -49,10 +56,22 @@ const messageParser = new EnhancedStreamingMessageParser({
         workbenchStore.addAction(data);
       }
 
+      if (historyActionCollector) {
+        workbenchStore.addAction(data);
+        historyActionCollector.push(data);
+
+        return;
+      }
+
       workbenchStore.runAction(data, false, { autoSelectFile: autoSelectFiles });
     },
     onActionStream: (data) => {
       logger.trace('onActionStream', data.action);
+
+      if (historyActionCollector) {
+        return;
+      }
+
       workbenchStore.runAction(data, true, { autoSelectFile: autoSelectFiles });
     },
   },
@@ -78,12 +97,15 @@ export function useMessageParser() {
       messages: { id: string; role?: string }[],
       isLoading: boolean,
       allowCodeActions = true,
-      options?: { autoSelectFile?: boolean },
+      options?: { autoSelectFile?: boolean; batchActions?: boolean },
     ) => {
       const additions: [number, string][] = [];
       const previousAutoSelectFiles = autoSelectFiles;
+      const previousHistoryActionCollector = historyActionCollector;
+      const collectedActions: ActionCallbackData[] = [];
 
       autoSelectFiles = options?.autoSelectFile ?? true;
+      historyActionCollector = options?.batchActions ? collectedActions : undefined;
 
       try {
         for (const [index, message] of messages.entries()) {
@@ -108,6 +130,13 @@ export function useMessageParser() {
         }
       } finally {
         autoSelectFiles = previousAutoSelectFiles;
+        historyActionCollector = previousHistoryActionCollector;
+      }
+
+      if (collectedActions.length > 0) {
+        void workbenchStore.restoreHistoryActions(collectedActions).catch((error) => {
+          logger.error('Failed to restore history actions', error);
+        });
       }
 
       if (additions.length > 0) {

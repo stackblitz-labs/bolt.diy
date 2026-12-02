@@ -871,6 +871,85 @@ export class FilesStore {
     }
   }
 
+  /**
+   * Restore a batch of files with bounded parallel writes and one store update.
+   *
+   * Replaying a long chat or an imported folder as individual file actions
+   * writes to the container and notifies every store subscriber once per file.
+   * Batching keeps initialization from scaling with the number of files.
+   */
+  async restoreFiles(files: Array<{ path: string; content: string; isBinary: boolean }>) {
+    if (files.length === 0) {
+      return;
+    }
+
+    const webcontainer = await this.#webcontainer;
+    const currentFiles = this.files.get();
+    const restoredFiles: FileMap = {};
+    const pendingFiles: Array<{ relativePath: string; contents: string | Uint8Array }> = [];
+    const directories = new Set<string>();
+    const workdirPrefix = `${webcontainer.workdir}/`;
+
+    for (const file of files) {
+      const relativePath = path.relative(webcontainer.workdir, file.path);
+
+      if (!relativePath || relativePath === '..' || relativePath.startsWith('../') || path.isAbsolute(relativePath)) {
+        continue;
+      }
+
+      const existing = currentFiles[file.path];
+
+      if (existing?.type === 'file' && existing.content === file.content && existing.isBinary === file.isBinary) {
+        continue;
+      }
+
+      const parent = relativePath.slice(0, Math.max(0, relativePath.lastIndexOf('/')));
+
+      if (parent) {
+        directories.add(parent);
+      }
+
+      pendingFiles.push({
+        relativePath,
+        contents: file.isBinary
+          ? Uint8Array.from(atob(file.content), (character) => character.charCodeAt(0))
+          : file.content,
+      });
+
+      restoredFiles[`${workdirPrefix}${relativePath}`] = {
+        type: 'file',
+        content: file.content,
+        isBinary: file.isBinary,
+        isLocked: existing?.type === 'file' ? existing.isLocked : false,
+      };
+    }
+
+    if (pendingFiles.length === 0) {
+      return;
+    }
+
+    markWorkspaceUsed(webcontainer);
+
+    await Promise.all([...directories].map((directory) => webcontainer.fs.mkdir(directory, { recursive: true })));
+
+    /*
+     * Keep a bounded number of writes in flight. Firing thousands of writes at
+     * once can stall the WebContainer worker just as badly as doing them one by
+     * one.
+     */
+    let nextIndex = 0;
+
+    const workers = Array.from({ length: Math.min(16, pendingFiles.length) }, async () => {
+      while (nextIndex < pendingFiles.length) {
+        const file = pendingFiles[nextIndex++];
+        await webcontainer.fs.writeFile(file.relativePath, file.contents);
+      }
+    });
+
+    await Promise.all(workers);
+    this.files.set({ ...this.files.get(), ...restoredFiles });
+  }
+
   async createFile(filePath: string, content: string | Uint8Array = '') {
     const webcontainer = await this.#webcontainer;
 

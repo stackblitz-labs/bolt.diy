@@ -326,6 +326,69 @@ export class WorkbenchStore {
     }
   }
 
+  /**
+   * Apply a replayed history as one filesystem batch.
+   *
+   * File actions are collapsed to their final content and mounted together, so
+   * loading an imported folder or a chat without a snapshot no longer writes
+   * and renders every file one at a time. Non-file actions still run afterwards
+   * in their original order.
+   */
+  restoreHistoryActions(actions: ActionCallbackData[]) {
+    if (actions.length === 0) {
+      return Promise.resolve();
+    }
+
+    const generation = this.#actionGeneration;
+
+    return this.queueProjectMutation(async () => {
+      if (generation !== this.#actionGeneration) {
+        return;
+      }
+
+      const wc = await webcontainer;
+      const files = new Map<string, { path: string; content: string; isBinary: boolean }>();
+
+      for (const data of actions) {
+        if (data.action.type !== 'file' || !data.action.filePath) {
+          continue;
+        }
+
+        const fullPath = path.isAbsolute(data.action.filePath)
+          ? path.normalize(data.action.filePath)
+          : path.join(wc.workdir, data.action.filePath);
+
+        const relativePath = path.relative(wc.workdir, fullPath);
+
+        if (relativePath === '..' || relativePath.startsWith('../') || path.isAbsolute(relativePath)) {
+          throw new Error(`Cannot update file outside the project directory: ${data.action.filePath}`);
+        }
+
+        files.set(fullPath, {
+          path: fullPath,
+          content: data.action.content,
+          isBinary: false,
+        });
+      }
+
+      if (files.size > 0) {
+        await this.#filesStore.restoreFiles([...files.values()]);
+      }
+
+      for (const data of actions) {
+        if (data.action.type === 'file') {
+          this.#getArtifact(data.artifactId)?.runner.markActionComplete(data.actionId);
+        }
+      }
+
+      for (const data of actions) {
+        if (data.action.type !== 'file') {
+          await this.#trackAction(data, false, generation);
+        }
+      }
+    });
+  }
+
   setShowWorkbench(show: boolean) {
     this.showWorkbench.set(show);
   }

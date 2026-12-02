@@ -16,6 +16,7 @@ vi.mock('~/lib/stores/workbench', () => ({
     updateArtifact: vi.fn(),
     addAction: vi.fn(),
     runAction: vi.fn(),
+    restoreHistoryActions: vi.fn(async () => undefined),
   },
 }));
 
@@ -45,6 +46,7 @@ describe('useMessageParser.resetParsedMessages', () => {
   beforeEach(() => {
     addArtifact.mockClear();
     vi.mocked(workbenchStore.runAction).mockClear();
+    vi.mocked(workbenchStore.restoreHistoryActions).mockClear();
   });
 
   it('should clear the rendered output of the chat being left', () => {
@@ -109,5 +111,28 @@ describe('useMessageParser.resetParsedMessages', () => {
     });
 
     expect(workbenchStore.runAction).toHaveBeenCalledWith(expect.anything(), false, { autoSelectFile: true });
+  });
+
+  it('batches history actions instead of running each file', () => {
+    const { result } = renderHook(() => useMessageParser());
+
+    const message = {
+      id: 'e-1',
+      role: 'assistant',
+      content: artifactText('artifact-e', '/e.ts') + artifactText('artifact-f', '/f.ts'),
+    } as any;
+
+    act(() => {
+      result.current.resetParsedMessages();
+      result.current.parseMessages([message], false, true, { autoSelectFile: false, batchActions: true });
+    });
+
+    expect(workbenchStore.runAction).not.toHaveBeenCalled();
+    expect(workbenchStore.restoreHistoryActions).toHaveBeenCalledTimes(1);
+
+    const actions = vi.mocked(workbenchStore.restoreHistoryActions).mock.calls[0][0];
+    const filePaths = actions.flatMap((action) => (action.action.type === 'file' ? [action.action.filePath] : []));
+
+    expect(filePaths).toEqual(['/e.ts', '/f.ts']);
   });
 });
