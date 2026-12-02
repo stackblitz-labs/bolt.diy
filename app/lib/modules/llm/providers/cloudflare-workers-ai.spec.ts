@@ -3,19 +3,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import CloudflareWorkersAIProvider from './cloudflare-workers-ai';
 import { LLMManager } from '~/lib/modules/llm/manager';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 /*
  * Temporarily replace process.env so the credential-resolution tests are
  * hermetic regardless of environment variables set in the shell.
  */
-function withEnv(vars: Record<string, string>, fn: () => void) {
+async function withEnv(vars: Record<string, string>, fn: () => void | Promise<void>) {
   const originalEnv = process.env;
 
   Object.defineProperty(process, 'env', { value: vars });
 
   try {
-    fn();
+    await fn();
   } finally {
     Object.defineProperty(process, 'env', { value: originalEnv });
   }
@@ -33,10 +36,97 @@ describe('CloudflareWorkersAI provider', () => {
     expect(provider.config.apiTokenKey).toBe('CLOUDFLARE_API_TOKEN');
     expect(provider.staticModels.length).toBeGreaterThan(0);
     expect(provider.getApiKeyLink).toContain('cloudflare.com');
+    expect(typeof provider.getDynamicModels).toBe('function');
   });
 
-  it('throws when no API key is configured', () => {
-    withEnv({}, () => {
+  it('fetches the live text-generation catalog and maps context windows', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({
+        success: true,
+        result: [
+          {
+            name: '@cf/meta/llama-3.2-3b-instruct',
+            properties: { max_input_tokens: 80000, max_output_tokens: 2048 },
+          },
+          {
+            name: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+            properties: { max_input_tokens: 24000 },
+          },
+          {
+            id: '@cf/meta/llama-3.2-1b-instruct',
+            properties: { max_input_tokens: 60000 },
+          },
+          { name: '@cf/meta/llama-3.1-8b-instruct-fp8', deprecated: true },
+          { name: '@cf/cloudflare/clairic', experimental: true },
+          { name: 'not-a-workers-ai-model' },
+        ],
+      }),
+    );
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const models = await new CloudflareWorkersAIProvider().getDynamicModels(undefined, undefined, {
+      CLOUDFLARE_API_TOKEN: 'test-token',
+      CLOUDFLARE_ACCOUNT_ID: 'test-account',
+    });
+
+    expect(models).toHaveLength(3);
+    expect(models[0]).toMatchObject({
+      name: '@cf/meta/llama-3.2-3b-instruct',
+      provider: 'CloudflareWorkersAI',
+      maxTokenAllowed: 80000,
+      maxCompletionTokens: 2048,
+    });
+    expect(models[1]).toMatchObject({
+      name: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      maxTokenAllowed: 24000,
+    });
+    expect(models[2]).toMatchObject({
+      name: '@cf/meta/llama-3.2-1b-instruct',
+      maxTokenAllowed: 60000,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const [requestedUrl, requestInit] = fetchMock.mock.calls[0];
+
+    expect(requestedUrl).toContain('/accounts/test-account/ai/models/search?');
+    expect(requestedUrl).toContain('task=Text+Generation');
+    expect(requestedUrl).toContain('include_deprecated=false');
+    expect(requestedUrl).toContain('hide_experimental=true');
+    expect(requestInit.headers).toEqual({ Authorization: 'Bearer test-token' });
+  });
+
+  it('returns no dynamic models without credentials', async () => {
+    await withEnv({}, async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      const models = await new CloudflareWorkersAIProvider().getDynamicModels(undefined, undefined, {});
+
+      expect(models).toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('returns no dynamic models when the catalog request fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    stubFetch(Response.json({ success: false, errors: [{ message: 'Forbidden' }] }, { status: 403 }));
+
+    const models = await new CloudflareWorkersAIProvider().getDynamicModels(undefined, undefined, {
+      CLOUDFLARE_API_TOKEN: 'test-token',
+      CLOUDFLARE_ACCOUNT_ID: 'test-account',
+    });
+
+    expect(models).toEqual([]);
+    expect(errorSpy).toHaveBeenCalled();
+
+    errorSpy.mockRestore();
+  });
+
+  it('throws when no API key is configured', async () => {
+    await withEnv({}, () => {
       LLMManager.getInstance({});
 
       const provider = LLMManager.getInstance().getProvider('CloudflareWorkersAI');
@@ -47,8 +137,8 @@ describe('CloudflareWorkersAI provider', () => {
     });
   });
 
-  it('throws when no account ID is configured', () => {
-    withEnv({ CLOUDFLARE_API_TOKEN: 'test-token' }, () => {
+  it('throws when no account ID is configured', async () => {
+    await withEnv({ CLOUDFLARE_API_TOKEN: 'test-token' }, () => {
       LLMManager.getInstance({ CLOUDFLARE_API_TOKEN: 'test-token' });
 
       const provider = LLMManager.getInstance().getProvider('CloudflareWorkersAI');

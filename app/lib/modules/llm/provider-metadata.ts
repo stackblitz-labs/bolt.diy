@@ -184,30 +184,17 @@ export const PROVIDER_METADATA = {
       apiTokenKey: 'CLOUDFLARE_API_TOKEN',
     },
 
+    /*
+     * Fallback catalog used when the live `/ai/models/search` call cannot run
+     * (for example, before credentials are configured). Context windows come
+     * from the Workers AI model catalog.
+     */
     staticModels: [
-      {
-        name: '@cf/meta/llama-3.1-8b-instruct',
-        label: 'Llama 3.1 8B Instruct',
-        provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 128000,
-      },
-      {
-        name: '@cf/meta/llama-3.1-70b-instruct',
-        label: 'Llama 3.1 70B Instruct',
-        provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 128000,
-      },
-      {
-        name: '@cf/meta/llama-3.2-1b-instruct',
-        label: 'Llama 3.2 1B Instruct',
-        provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 128000,
-      },
       {
         name: '@cf/meta/llama-3.2-3b-instruct',
         label: 'Llama 3.2 3B Instruct',
         provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 128000,
+        maxTokenAllowed: 80000,
       },
       {
         name: '@cf/meta/llama-3.2-11b-vision-instruct',
@@ -216,34 +203,70 @@ export const PROVIDER_METADATA = {
         maxTokenAllowed: 128000,
       },
       {
+        name: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        label: 'Llama 3.3 70B Instruct (FP8 Fast)',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 24000,
+      },
+      {
         name: '@cf/meta/llama-4-scout-17b-16e-instruct',
         label: 'Llama 4 Scout 17B',
         provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 1000000,
+        maxTokenAllowed: 131000,
       },
       {
-        name: '@cf/mistral/mistral-7b-instruct-v0.1',
-        label: 'Mistral 7B Instruct v0.1',
-        provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 32000,
-      },
-      {
-        name: '@cf/mistral/mistral-small-3.1-24b-instruct',
+        name: '@cf/mistralai/mistral-small-3.1-24b-instruct',
         label: 'Mistral Small 3.1 24B',
         provider: 'CloudflareWorkersAI',
         maxTokenAllowed: 128000,
       },
       {
-        name: '@cf/meta/llama-3.3-70b-instruct',
-        label: 'Llama 3.3 70B Instruct',
+        name: '@cf/qwen/qwen2.5-coder-32b-instruct',
+        label: 'Qwen2.5 Coder 32B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 32768,
+      },
+      {
+        name: '@cf/qwen/qwen3-30b-a3b-fp8',
+        label: 'Qwen3 30B A3B (FP8)',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 32768,
+      },
+      {
+        name: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+        label: 'DeepSeek R1 Distill Qwen 32B',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 80000,
+      },
+      {
+        name: '@cf/openai/gpt-oss-120b',
+        label: 'GPT OSS 120B',
         provider: 'CloudflareWorkersAI',
         maxTokenAllowed: 128000,
       },
       {
-        name: '@hf/nousresearch/hermes-3-llama-3.1-8b',
-        label: 'Hermes 3 Llama 3.1 8B',
+        name: '@cf/zai-org/glm-4.7-flash',
+        label: 'GLM 4.7 Flash',
         provider: 'CloudflareWorkersAI',
-        maxTokenAllowed: 128000,
+        maxTokenAllowed: 131072,
+      },
+      {
+        name: '@cf/moonshotai/kimi-k2.6',
+        label: 'Kimi K2.6',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 262144,
+      },
+      {
+        name: '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+        label: 'DeepSeek V4.1 Flash',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 1048576,
+      },
+      {
+        name: '@cf/google/gemma-4-26b-a4b-it',
+        label: 'Gemma 4 26B A4B Instruct',
+        provider: 'CloudflareWorkersAI',
+        maxTokenAllowed: 256000,
       },
     ],
   },

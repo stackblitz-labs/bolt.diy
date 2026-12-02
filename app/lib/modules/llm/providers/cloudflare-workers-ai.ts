@@ -13,12 +13,22 @@ import type { LanguageModel } from 'ai';
 import { BaseProvider } from '~/lib/modules/llm/base-provider';
 import { getEnv } from '~/lib/modules/llm/env';
 import { PROVIDER_METADATA } from '~/lib/modules/llm/provider-metadata';
+import type { ModelInfo } from '~/lib/modules/llm/types';
 import type { IProviderSetting } from '~/types/model';
 
 const WORKERS_AI_BASE_URL = 'https://api.cloudflare.com/client/v4/accounts';
 
 const CLOUDFLARE_API_TOKEN_ENV = 'CLOUDFLARE_API_TOKEN';
 const CLOUDFLARE_ACCOUNT_ID_ENV = 'CLOUDFLARE_ACCOUNT_ID';
+
+const WORKERS_AI_TEXT_GENERATION_TASK = 'Text Generation';
+const WORKERS_AI_MODELS_PAGE_SIZE = 100;
+
+/*
+ * Workers AI exposes context sizes per model in its catalog. When the API does
+ * not return one, fall back to a conservative window instead of assuming 128k.
+ */
+const DEFAULT_WORKERS_AI_CONTEXT_WINDOW = 32000;
 
 function generateCallId(): string {
   return `cf-${Math.random().toString(36).slice(2, 11)}`;
@@ -42,6 +52,62 @@ export default class CloudflareWorkersAIProvider extends BaseProvider {
     super(PROVIDER_METADATA.CloudflareWorkersAI);
   }
 
+  /**
+   * Fetch the live Workers AI catalog so the model picker does not drift from
+   * the models Cloudflare actually serves. Deprecated and experimental models
+   * are excluded.
+   */
+  async getDynamicModels(
+    apiKeys?: Record<string, string>,
+    settings?: IProviderSetting,
+    serverEnv?: Record<string, string>,
+  ): Promise<ModelInfo[]> {
+    const { apiKey, accountId } = this._resolveCredentials(apiKeys, settings, serverEnv);
+
+    if (!apiKey || !accountId) {
+      return [];
+    }
+
+    const searchParams = new URLSearchParams({
+      task: WORKERS_AI_TEXT_GENERATION_TASK,
+      per_page: String(WORKERS_AI_MODELS_PAGE_SIZE),
+      include_deprecated: 'false',
+      hide_experimental: 'true',
+    });
+
+    const url = `${WORKERS_AI_BASE_URL}/${encodeURIComponent(accountId)}/ai/models/search?${searchParams.toString()}`;
+
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        signal: this.createTimeoutSignal(),
+      });
+
+      if (!response.ok) {
+        const body = await response.text().catch(() => '');
+        console.error(`Cloudflare Workers AI model list request failed (${response.status}): ${body}`);
+
+        return [];
+      }
+
+      const json = (await response.json()) as { result?: unknown; success?: boolean };
+
+      if (json.success === false || !Array.isArray(json.result)) {
+        return [];
+      }
+
+      return json.result
+        .map((entry) => mapWorkersAiModel(entry, this.name))
+        .filter((model): model is ModelInfo => model !== null);
+    } catch (error) {
+      console.error('Failed to fetch Cloudflare Workers AI models:', error);
+
+      return [];
+    }
+  }
+
   getModelInstance(options: {
     model: string;
     serverEnv: Env;
@@ -50,18 +116,7 @@ export default class CloudflareWorkersAIProvider extends BaseProvider {
   }): LanguageModel {
     const { model, serverEnv, apiKeys, providerSettings } = options;
 
-    const { apiKey } = this.getProviderBaseUrlAndKey({
-      apiKeys,
-      providerSettings: providerSettings?.[this.name],
-      serverEnv: serverEnv as any,
-      defaultBaseUrlKey: '',
-      defaultApiTokenKey: CLOUDFLARE_API_TOKEN_ENV,
-    });
-
-    const accountId =
-      (serverEnv as any)?.[CLOUDFLARE_ACCOUNT_ID_ENV] ??
-      process?.env?.[CLOUDFLARE_ACCOUNT_ID_ENV] ??
-      getEnv()?.[CLOUDFLARE_ACCOUNT_ID_ENV];
+    const { apiKey, accountId } = this._resolveCredentials(apiKeys, providerSettings?.[this.name], serverEnv as any);
 
     if (!apiKey) {
       throw new Error(`Missing API key for ${this.name} provider. Set ${CLOUDFLARE_API_TOKEN_ENV}.`);
@@ -77,6 +132,103 @@ export default class CloudflareWorkersAIProvider extends BaseProvider {
       apiKey,
     });
   }
+
+  private _resolveCredentials(
+    apiKeys?: Record<string, string>,
+    settings?: IProviderSetting,
+    serverEnv?: Record<string, string>,
+  ): { apiKey?: string; accountId?: string } {
+    const { apiKey } = this.getProviderBaseUrlAndKey({
+      apiKeys,
+      providerSettings: settings,
+      serverEnv,
+      defaultBaseUrlKey: '',
+      defaultApiTokenKey: CLOUDFLARE_API_TOKEN_ENV,
+    });
+
+    const accountId =
+      serverEnv?.[CLOUDFLARE_ACCOUNT_ID_ENV] ??
+      process?.env?.[CLOUDFLARE_ACCOUNT_ID_ENV] ??
+      getEnv()?.[CLOUDFLARE_ACCOUNT_ID_ENV];
+
+    return { apiKey, accountId };
+  }
+}
+
+/**
+ * Map a `/ai/models/search` result entry to bolt's ModelInfo shape.
+ * The API schema is loosely typed, so read the fields defensively.
+ */
+function mapWorkersAiModel(entry: unknown, providerName: string): ModelInfo | null {
+  if (!entry || typeof entry !== 'object') {
+    return null;
+  }
+
+  const model = entry as Record<string, any>;
+
+  if (model.deprecated === true || model.experimental === true) {
+    return null;
+  }
+
+  const nameCandidates = [model.name, model.id, model.model_id].filter(
+    (value): value is string => typeof value === 'string' && value.length > 0,
+  );
+
+  /*
+   * Depending on the API version the full identifier may be `name` or `id`,
+   * so prefer whichever value carries the `@cf/` namespace.
+   */
+  const name = nameCandidates.find((value) => value.startsWith('@cf/')) ?? nameCandidates[0];
+
+  if (!name || !name.startsWith('@cf/')) {
+    return null;
+  }
+
+  const properties = (model.properties ?? {}) as Record<string, unknown>;
+
+  const contextWindow =
+    firstPositiveNumber([
+      properties.max_input_tokens,
+      properties.max_input_tokens_limit,
+      properties.max_context_tokens,
+      properties.context_window,
+      model.max_input_tokens,
+      model.context_window,
+    ]) ?? DEFAULT_WORKERS_AI_CONTEXT_WINDOW;
+
+  const maxCompletionTokens = firstPositiveNumber([
+    properties.max_output_tokens,
+    properties.max_completion_tokens,
+    model.max_output_tokens,
+  ]);
+
+  return {
+    name,
+    label: `${name} (${formatContextWindow(contextWindow)})`,
+    provider: providerName,
+    maxTokenAllowed: contextWindow,
+    ...(maxCompletionTokens ? { maxCompletionTokens } : {}),
+  };
+}
+
+function firstPositiveNumber(values: unknown[]): number | undefined {
+  for (const value of values) {
+    const parsed = typeof value === 'number' ? value : Number(value);
+
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.floor(parsed);
+    }
+  }
+
+  return undefined;
+}
+
+function formatContextWindow(tokens: number): string {
+  if (tokens >= 1_000_000) {
+    return `${Math.floor(tokens / 1_000_000)}M context`;
+  }
+
+  return `${Math.floor(tokens / 1000)}k context`;
 }
 
 interface CloudflareWorkersAIModelParams {
