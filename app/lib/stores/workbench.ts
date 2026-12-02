@@ -29,6 +29,15 @@ export interface ArtifactState {
 
 export type ArtifactUpdateState = Pick<ArtifactState, 'title' | 'closed'>;
 
+export interface RunActionOptions {
+  /**
+   * When false, file actions do not steal focus from the current editor tab.
+   * Used while replaying chat history, where selecting every file would make
+   * the editor visibly cycle through the project.
+   */
+  autoSelectFile?: boolean;
+}
+
 type Artifacts = MapStore<Record<string, ArtifactState>>;
 
 export type WorkbenchViewType = 'code' | 'diff' | 'preview';
@@ -315,6 +324,83 @@ export class WorkbenchStore {
         }
       }
     }
+  }
+
+  /**
+   * Apply a replayed history as one filesystem batch.
+   *
+   * File actions are collapsed to their final content and mounted together, so
+   * loading an imported folder or a chat without a snapshot no longer writes
+   * and renders every file one at a time. Non-file actions still run afterwards
+   * in their original order.
+   */
+  restoreHistoryActions(actions: ActionCallbackData[]) {
+    if (actions.length === 0) {
+      return Promise.resolve();
+    }
+
+    const generation = this.#actionGeneration;
+
+    return this.queueProjectMutation(async () => {
+      if (generation !== this.#actionGeneration) {
+        return;
+      }
+
+      const wc = await webcontainer;
+      const files = new Map<string, { path: string; content: string; isBinary: boolean }>();
+
+      for (const data of actions) {
+        if (data.action.type !== 'file' || !data.action.filePath) {
+          continue;
+        }
+
+        const fullPath = path.isAbsolute(data.action.filePath)
+          ? path.normalize(data.action.filePath)
+          : path.join(wc.workdir, data.action.filePath);
+
+        const relativePath = path.relative(wc.workdir, fullPath);
+
+        if (relativePath === '..' || relativePath.startsWith('../') || path.isAbsolute(relativePath)) {
+          throw new Error(`Cannot update file outside the project directory: ${data.action.filePath}`);
+        }
+
+        files.set(fullPath, {
+          path: fullPath,
+          content: data.action.content,
+          isBinary: false,
+        });
+      }
+
+      if (files.size > 0) {
+        await this.#filesStore.restoreFiles([...files.values()]);
+      }
+
+      const completedByArtifact = new Map<string, string[]>();
+
+      for (const data of actions) {
+        if (data.action.type !== 'file') {
+          continue;
+        }
+
+        const actionIds = completedByArtifact.get(data.artifactId);
+
+        if (actionIds) {
+          actionIds.push(data.actionId);
+        } else {
+          completedByArtifact.set(data.artifactId, [data.actionId]);
+        }
+      }
+
+      for (const [artifactId, actionIds] of completedByArtifact) {
+        this.#getArtifact(artifactId)?.runner.markActionsComplete(actionIds);
+      }
+
+      for (const data of actions) {
+        if (data.action.type !== 'file') {
+          await this.#trackAction(data, false, generation);
+        }
+      }
+    });
   }
 
   setShowWorkbench(show: boolean) {
@@ -739,7 +825,16 @@ export class WorkbenchStore {
 
     this.addToExecutionQueue(() => this._addAction(data));
   }
-  async _addAction(data: ActionCallbackData) {
+
+  /**
+   * Add a replayed history action without scheduling a per-action running
+   * update. The batch restore settles the whole set with one store update.
+   */
+  addHistoryAction(data: ActionCallbackData) {
+    this.addToExecutionQueue(() => this._addAction(data, { deferStatus: true }));
+  }
+
+  async _addAction(data: ActionCallbackData, options?: { deferStatus?: boolean }) {
     const { artifactId } = data;
 
     const artifact = this.#getArtifact(artifactId);
@@ -748,10 +843,10 @@ export class WorkbenchStore {
       unreachable('Artifact not found');
     }
 
-    return artifact.runner.addAction(data);
+    return artifact.runner.addAction(data, options);
   }
 
-  runAction(data: ActionCallbackData, isStreaming: boolean = false) {
+  runAction(data: ActionCallbackData, isStreaming: boolean = false, options?: RunActionOptions) {
     const generation = this.#actionGeneration;
     const streamKey = `${data.artifactId}:${data.actionId}`;
 
@@ -766,7 +861,7 @@ export class WorkbenchStore {
         this.#pendingStreamActions.delete(streamKey);
 
         if (generation === this.#actionGeneration) {
-          void this.#trackAction(data, true, generation).catch((error) => {
+          void this.#trackAction(data, true, generation, options).catch((error) => {
             logger.error('Streamed action failed', error);
           });
         }
@@ -774,19 +869,19 @@ export class WorkbenchStore {
 
       this.#pendingStreamActions.set(streamKey, { data, generation, timer });
     } else {
-      const queuedAction = this.addToExecutionQueue(() => this.#trackAction(data, isStreaming, generation));
+      const queuedAction = this.addToExecutionQueue(() => this.#trackAction(data, isStreaming, generation, options));
 
       if (data.action.type === 'file') {
         this.#fileActionQueue = queuedAction;
       }
     }
   }
-  async #trackAction(data: ActionCallbackData, isStreaming: boolean, generation: number) {
+  async #trackAction(data: ActionCallbackData, isStreaming: boolean, generation: number, options?: RunActionOptions) {
     if (generation !== this.#actionGeneration) {
       return;
     }
 
-    const task = this._runAction(data, isStreaming, generation);
+    const task = this._runAction(data, isStreaming, generation, options);
     this.#inFlightActionTasks.add(task);
 
     try {
@@ -796,7 +891,12 @@ export class WorkbenchStore {
     }
   }
 
-  async _runAction(data: ActionCallbackData, isStreaming: boolean = false, generation = this.#actionGeneration) {
+  async _runAction(
+    data: ActionCallbackData,
+    isStreaming: boolean = false,
+    generation = this.#actionGeneration,
+    options?: RunActionOptions,
+  ) {
     if (generation !== this.#actionGeneration) {
       return;
     }
@@ -847,7 +947,25 @@ export class WorkbenchStore {
        * This is a more complex feature that would be implemented in a future update
        */
 
-      if (this.selectedFile.value !== fullPath) {
+      const existingFile = this.#filesStore.getFile(fullPath);
+      const contentAlreadyRestored = existingFile?.type === 'file' && existingFile.content === data.action.content;
+
+      if (contentAlreadyRestored) {
+        /*
+         * Replaying history after a snapshot restore would otherwise rewrite
+         * every file and steal focus for each one. The file is already on disk
+         * and in the editor, so only settle the action state.
+         */
+        this.#editorStore.updateFile(fullPath, data.action.content);
+
+        if (!isStreaming) {
+          artifact.runner.markActionComplete(data.actionId);
+        }
+
+        return;
+      }
+
+      if (options?.autoSelectFile !== false && this.selectedFile.value !== fullPath) {
         this.setSelectedFile(fullPath);
       }
 

@@ -14,6 +14,13 @@ const logger = createScopedLogger('FileTree');
 const NODE_PADDING_LEFT = 8;
 const DEFAULT_HIDDEN_FILES = [/\/node_modules\//, /\/\.next/, /\/\.astro/];
 
+/*
+ * Rendering thousands of expanded nodes blocks the main thread long enough to
+ * freeze the workbench. Start large trees collapsed so the first paint only
+ * shows the top level; the user can expand what they need.
+ */
+const AUTO_COLLAPSE_THRESHOLD = 400;
+
 interface Props {
   files?: FileMap;
   selectedFile?: string;
@@ -58,30 +65,21 @@ export const FileTree = memo(
       return buildFileList(files, rootFolder, hideRoot, computedHiddenFiles);
     }, [files, rootFolder, hideRoot, computedHiddenFiles]);
 
-    const [collapsedFolders, setCollapsedFolders] = useState(() => {
-      return collapsed
-        ? new Set(fileList.filter((item) => item.kind === 'folder').map((item) => item.fullPath))
-        : new Set<string>();
-    });
+    const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
+    const userToggledFolders = useRef(false);
 
-    useEffect(() => {
-      if (collapsed) {
-        setCollapsedFolders(new Set(fileList.filter((item) => item.kind === 'folder').map((item) => item.fullPath)));
-        return;
-      }
+    const allFolderPaths = useMemo(
+      () => new Set(fileList.filter((item) => item.kind === 'folder').map((item) => item.fullPath)),
+      [fileList],
+    );
 
-      setCollapsedFolders((prevCollapsed) => {
-        const newCollapsed = new Set<string>();
-
-        for (const folder of fileList) {
-          if (folder.kind === 'folder' && prevCollapsed.has(folder.fullPath)) {
-            newCollapsed.add(folder.fullPath);
-          }
-        }
-
-        return newCollapsed;
-      });
-    }, [fileList, collapsed]);
+    /*
+     * Collapse during render, not in an effect. Waiting for an effect means the
+     * first paint still mounts every node of a large tree and can block the main
+     * thread for seconds before the collapse state lands.
+     */
+    const autoCollapse = collapsed || (!userToggledFolders.current && fileList.length > AUTO_COLLAPSE_THRESHOLD);
+    const effectiveCollapsedFolders = autoCollapse ? allFolderPaths : collapsedFolders;
 
     const filteredFileList = useMemo(() => {
       const list = [];
@@ -97,7 +95,7 @@ export const FileTree = memo(
         }
 
         // ignore collapsed folders
-        if (collapsedFolders.has(fileOrFolder.fullPath)) {
+        if (effectiveCollapsedFolders.has(fileOrFolder.fullPath)) {
           lastDepth = Math.min(lastDepth, depth);
         }
 
@@ -110,11 +108,13 @@ export const FileTree = memo(
       }
 
       return list;
-    }, [fileList, collapsedFolders]);
+    }, [fileList, effectiveCollapsedFolders]);
 
     const toggleCollapseState = (fullPath: string) => {
+      userToggledFolders.current = true;
+
       setCollapsedFolders((prevSet) => {
-        const newSet = new Set(prevSet);
+        const newSet = autoCollapse && prevSet.size === 0 ? new Set(allFolderPaths) : new Set(prevSet);
 
         if (newSet.has(fullPath)) {
           newSet.delete(fullPath);

@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMessageParser } from './useMessageParser';
+import { workbenchStore } from '~/lib/stores/workbench';
 
 const { addArtifact } = vi.hoisted(() => ({ addArtifact: vi.fn() }));
 
@@ -14,7 +15,9 @@ vi.mock('~/lib/stores/workbench', () => ({
     addArtifact,
     updateArtifact: vi.fn(),
     addAction: vi.fn(),
+    addHistoryAction: vi.fn(),
     runAction: vi.fn(),
+    restoreHistoryActions: vi.fn(async () => undefined),
   },
 }));
 
@@ -43,6 +46,9 @@ it('keeps parsed state stable when a stream update adds no display text', () => 
 describe('useMessageParser.resetParsedMessages', () => {
   beforeEach(() => {
     addArtifact.mockClear();
+    vi.mocked(workbenchStore.runAction).mockClear();
+    vi.mocked(workbenchStore.addHistoryAction).mockClear();
+    vi.mocked(workbenchStore.restoreHistoryActions).mockClear();
   });
 
   it('should clear the rendered output of the chat being left', () => {
@@ -83,5 +89,52 @@ describe('useMessageParser.resetParsedMessages', () => {
     });
 
     expect(addArtifact).toHaveBeenCalledTimes(2);
+  });
+
+  it('can replay history without auto-selecting each file', () => {
+    const { result } = renderHook(() => useMessageParser());
+    const message = { id: 'c-1', role: 'assistant', content: artifactText('artifact-c', '/c.ts') } as any;
+
+    act(() => {
+      result.current.resetParsedMessages();
+      result.current.parseMessages([message], false, true, { autoSelectFile: false });
+    });
+
+    expect(workbenchStore.runAction).toHaveBeenCalledWith(expect.anything(), false, { autoSelectFile: false });
+  });
+
+  it('keeps auto-selecting files during live parsing', () => {
+    const { result } = renderHook(() => useMessageParser());
+    const message = { id: 'd-1', role: 'assistant', content: artifactText('artifact-d', '/d.ts') } as any;
+
+    act(() => {
+      result.current.resetParsedMessages();
+      result.current.parseMessages([message], false);
+    });
+
+    expect(workbenchStore.runAction).toHaveBeenCalledWith(expect.anything(), false, { autoSelectFile: true });
+  });
+
+  it('batches history actions instead of running each file', () => {
+    const { result } = renderHook(() => useMessageParser());
+
+    const message = {
+      id: 'e-1',
+      role: 'assistant',
+      content: artifactText('artifact-e', '/e.ts') + artifactText('artifact-f', '/f.ts'),
+    } as any;
+
+    act(() => {
+      result.current.resetParsedMessages();
+      result.current.parseMessages([message], false, true, { autoSelectFile: false, batchActions: true });
+    });
+
+    expect(workbenchStore.runAction).not.toHaveBeenCalled();
+    expect(workbenchStore.restoreHistoryActions).toHaveBeenCalledTimes(1);
+
+    const actions = vi.mocked(workbenchStore.restoreHistoryActions).mock.calls[0][0];
+    const filePaths = actions.flatMap((action) => (action.action.type === 'file' ? [action.action.filePath] : []));
+
+    expect(filePaths).toEqual(['/e.ts', '/f.ts']);
   });
 });

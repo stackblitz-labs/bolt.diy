@@ -32,6 +32,49 @@ it('skips filesystem requests for unused workspaces and clears them after they h
   expect(fs.rm).toHaveBeenCalledWith('generated.txt', { recursive: true });
 });
 
+it('restores a file batch with one store update and skips unchanged files', async () => {
+  vi.stubGlobal('self', globalThis);
+
+  const fs = {
+    mkdir: vi.fn(async () => undefined),
+    writeFile: vi.fn(async () => undefined),
+  };
+  const container = {
+    workdir: '/home/project',
+    fs,
+    internal: { watchPaths: vi.fn() },
+  } as unknown as WebContainer;
+
+  const store = new FilesStore(Promise.resolve(container));
+  await Promise.resolve();
+
+  store.files.set({
+    '/home/project/src/unchanged.ts': { type: 'file', content: 'same', isBinary: false },
+  });
+
+  const onChange = vi.fn();
+  const unsubscribe = store.files.listen(onChange);
+
+  await store.restoreFiles([
+    { path: '/home/project/src/unchanged.ts', content: 'same', isBinary: false },
+    { path: '/home/project/src/App.tsx', content: 'app', isBinary: false },
+    { path: '/home/project/src/components/Button.tsx', content: 'button', isBinary: false },
+  ]);
+
+  expect(fs.mkdir).toHaveBeenCalledWith('src', { recursive: true });
+  expect(fs.mkdir).toHaveBeenCalledWith('src/components', { recursive: true });
+  expect(fs.writeFile).toHaveBeenCalledTimes(2);
+  expect(fs.writeFile).toHaveBeenCalledWith('src/App.tsx', 'app');
+  expect(fs.writeFile).toHaveBeenCalledWith('src/components/Button.tsx', 'button');
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(store.getFile('/home/project/src/components/Button.tsx')).toMatchObject({
+    type: 'file',
+    content: 'button',
+  });
+
+  unsubscribe();
+});
+
 it('publishes a watcher burst once and ignores unchanged file events', async () => {
   vi.useFakeTimers();
   vi.stubGlobal('self', globalThis);

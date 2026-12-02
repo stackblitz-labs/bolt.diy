@@ -1,4 +1,11 @@
-import { StreamingMessageParser, type StreamingMessageParserOptions } from './message-parser';
+import {
+  cleanEscapedTags,
+  cleanoutMarkdownSyntax,
+  createArtifactElement,
+  StreamingMessageParser,
+  type StreamingMessageParserOptions,
+} from './message-parser';
+import type { ActionType, FileAction, ShellAction } from '~/types/actions';
 import { WORK_DIR } from '~/utils/constants';
 import { createScopedLogger } from '~/utils/logger';
 
@@ -268,6 +275,92 @@ export class EnhancedStreamingMessageParser extends StreamingMessageParser {
     }
 
     return output;
+  }
+
+  /**
+   * Parse a complete historical message.
+   *
+   * Streaming parsing walks the message character by character and cleans each
+   * action body individually. That is correct for tokens arriving over time but
+   * very slow for a stored import message containing thousands of actions. The
+   * fast path extracts complete artifacts with one regex pass; anything that
+   * needs streaming semantics falls back to `parse`.
+   */
+  parseHistory(messageId: string, input: string): string {
+    const needsStreamingParser =
+      !this._hasDetectedArtifacts(input) ||
+      input.includes('<bolt-quick-actions>') ||
+      input.includes('<|tool_call_start|>') ||
+      input.includes('<tool_call>') ||
+      /<boltAction\b[^>]*\btype\s*=\s*["']supabase["']/i.test(input);
+
+    if (needsStreamingParser) {
+      return this.parse(messageId, input, true);
+    }
+
+    return this._parseCompleteArtifacts(messageId, input);
+  }
+
+  private _parseCompleteArtifacts(messageId: string, input: string): string {
+    let artifactCounter = 0;
+    let actionCounter = 0;
+
+    const artifactFactory = this._options.artifactElement ?? createArtifactElement;
+
+    return input.replace(
+      /<boltArtifact\b([^>]*)>([\s\S]*?)<\/boltArtifact\s*>/gi,
+      (_artifactMatch, artifactAttributes: string, body: string) => {
+        const artifactId = `${messageId}-${artifactCounter++}`;
+        const title = this._extractAttribute(artifactAttributes, 'title') ?? '';
+        const type = this._extractAttribute(artifactAttributes, 'type');
+
+        this._options.callbacks?.onArtifactOpen?.({ messageId, artifactId, id: artifactId, title, type });
+
+        body.replace(
+          /<boltAction\b([^>]*)>([\s\S]*?)<\/boltAction\s*>/gi,
+          (_actionMatch, actionAttributes: string, actionBody: string) => {
+            const actionType = this._extractAttribute(actionAttributes, 'type') as ActionType | 'start' | undefined;
+
+            const actionId = String(actionCounter++);
+
+            let content = actionBody.trim();
+
+            if (actionType === 'file') {
+              const filePath = this._extractAttribute(actionAttributes, 'filePath');
+
+              if (!filePath?.endsWith('.md')) {
+                content = cleanoutMarkdownSyntax(content);
+                content = cleanEscapedTags(content);
+              }
+
+              content += '\n';
+
+              const action = { type: 'file', filePath, content } as FileAction;
+
+              this._options.callbacks?.onActionOpen?.({ messageId, artifactId, actionId, action });
+              this._options.callbacks?.onActionClose?.({ messageId, artifactId, actionId, action });
+            } else if (actionType === 'shell' || actionType === 'start') {
+              const action = { type: actionType, content } as ShellAction;
+
+              this._options.callbacks?.onActionOpen?.({ messageId, artifactId, actionId, action });
+              this._options.callbacks?.onActionClose?.({ messageId, artifactId, actionId, action });
+            }
+
+            return '';
+          },
+        );
+
+        this._options.callbacks?.onArtifactClose?.({ messageId, artifactId, id: artifactId, title, type });
+
+        return artifactFactory({ messageId, artifactId });
+      },
+    );
+  }
+
+  private _extractAttribute(tag: string, attributeName: string): string | undefined {
+    const match = tag.match(new RegExp(`${attributeName}="([^"]*)"`, 'i'));
+
+    return match ? match[1] : undefined;
   }
 
   private _normalizeToolCallText(messageId: string, input: string, isFinal: boolean): string {

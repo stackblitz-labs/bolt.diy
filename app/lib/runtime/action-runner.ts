@@ -88,7 +88,7 @@ export class ActionRunner {
     this.onDeployAlert = onDeployAlert;
   }
 
-  addAction(data: ActionCallbackData) {
+  addAction(data: ActionCallbackData, options?: { deferStatus?: boolean }) {
     const { actionId } = data;
 
     const actions = this.actions.get();
@@ -112,11 +112,50 @@ export class ActionRunner {
       abortSignal: abortController.signal,
     });
 
-    this.#currentExecutionPromise.then(() => {
-      if (!abortController.signal.aborted) {
-        this.#updateAction(actionId, { status: 'running' });
+    if (!options?.deferStatus) {
+      this.#currentExecutionPromise.then(() => {
+        const currentAction = this.actions.get()[actionId];
+
+        if (!abortController.signal.aborted && !currentAction?.executed) {
+          this.#updateAction(actionId, { status: 'running' });
+        }
+      });
+    }
+  }
+
+  /**
+   * Mark an action complete without running it. Used when the project has
+   * already been restored from a snapshot and re-running file writes would only
+   * duplicate work.
+   */
+  markActionComplete(actionId: string) {
+    this.markActionsComplete([actionId]);
+  }
+
+  /**
+   * Settle many actions with one store update. Replaying a large import used to
+   * publish a new actions map per file, which made every artifact subscriber
+   * walk the whole action list again.
+   */
+  markActionsComplete(actionIds: string[]) {
+    const actions = this.actions.get();
+
+    let nextActions: typeof actions | undefined;
+
+    for (const actionId of actionIds) {
+      const action = (nextActions ?? actions)[actionId];
+
+      if (!action) {
+        continue;
       }
-    });
+
+      nextActions ??= { ...actions };
+      nextActions[actionId] = { ...action, executed: true, status: 'complete' };
+    }
+
+    if (nextActions) {
+      this.actions.set(nextActions);
+    }
   }
 
   abortAllActions() {
