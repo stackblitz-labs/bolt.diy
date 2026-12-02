@@ -12,8 +12,10 @@ vi.mock('~/lib/webcontainer', () => ({
 }));
 vi.mock('./files', () => ({
   FilesStore: class {
-    files = map({});
-    getFile = vi.fn(() => ({}));
+    files = map<Record<string, any>>({});
+    getFile = vi.fn((filePath: string) => this.files.get()[filePath]);
+    createFile = vi.fn(async () => true);
+    saveFile = vi.fn(async () => undefined);
     reset() {
       return Promise.resolve();
     }
@@ -193,5 +195,47 @@ describe('WorkbenchStore chat lifecycle', () => {
     expect(store.currentView.get()).toBe('preview');
     expect(runAction).toHaveBeenCalled();
     expect(abortAllActions).not.toHaveBeenCalled();
+  });
+
+  it('does not auto-select files while replaying history', async () => {
+    const store = new WorkbenchStore();
+    const action = { type: 'file' as const, filePath: 'src/App.tsx', content: 'export default function App() {}' };
+    const runAction = vi.fn(async () => undefined);
+    store.artifacts.setKey('history', {
+      runner: { actions: map({ file: action }), runAction },
+    } as unknown as ArtifactState);
+
+    const selectFile = vi.spyOn(store, 'setSelectedFile');
+
+    await store._runAction(
+      { artifactId: 'history', messageId: 'message', actionId: 'file', action },
+      true,
+      store.projectGeneration.get(),
+      { autoSelectFile: false },
+    );
+
+    expect(selectFile).not.toHaveBeenCalled();
+  });
+
+  it('marks already restored files complete without rewriting them', async () => {
+    const store = new WorkbenchStore();
+    const content = 'export default function App() {}';
+    const action = { type: 'file' as const, filePath: 'src/App.tsx', content };
+    const runAction = vi.fn(async () => undefined);
+    const markActionComplete = vi.fn();
+    store.artifacts.setKey('restored', {
+      runner: { actions: map({ file: action }), runAction, markActionComplete },
+    } as unknown as ArtifactState);
+    store.files.set({
+      '/home/project/src/App.tsx': { type: 'file', content, isBinary: false },
+    });
+
+    const selectFile = vi.spyOn(store, 'setSelectedFile');
+
+    await store._runAction({ artifactId: 'restored', messageId: 'message', actionId: 'file', action });
+
+    expect(runAction).not.toHaveBeenCalled();
+    expect(markActionComplete).toHaveBeenCalledWith('file');
+    expect(selectFile).not.toHaveBeenCalled();
   });
 });

@@ -113,10 +113,27 @@ export class ActionRunner {
     });
 
     this.#currentExecutionPromise.then(() => {
-      if (!abortController.signal.aborted) {
+      const currentAction = this.actions.get()[actionId];
+
+      if (!abortController.signal.aborted && !currentAction?.executed) {
         this.#updateAction(actionId, { status: 'running' });
       }
     });
+  }
+
+  /**
+   * Mark an action complete without running it. Used when the project has
+   * already been restored from a snapshot and re-running file writes would only
+   * duplicate work.
+   */
+  markActionComplete(actionId: string) {
+    const action = this.actions.get()[actionId];
+
+    if (!action) {
+      return;
+    }
+
+    this.#updateAction(actionId, { executed: true, status: 'complete' });
   }
 
   abortAllActions() {

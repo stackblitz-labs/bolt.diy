@@ -138,7 +138,12 @@ const processSampledMessages = createSampler(
     isLoading: boolean;
     isPreparingProject: boolean;
     allowCodeActions: boolean;
-    parseMessages: (messages: UIMessage[], isLoading: boolean, allowCodeActions?: boolean) => void;
+    parseMessages: (
+      messages: UIMessage[],
+      isLoading: boolean,
+      allowCodeActions?: boolean,
+      options?: { autoSelectFile?: boolean },
+    ) => void;
     storeMessageHistory: (messages: UIMessage[], isStreaming?: boolean) => Promise<void>;
   }) => {
     const {
@@ -680,7 +685,7 @@ export const ChatImpl = memo(
          * queued afterward and do not delay the first response.
          */
         try {
-          parseMessages(messages, false, chatMode === 'build');
+          parseMessages(messages, false, chatMode === 'build', { autoSelectFile: false });
           await workbenchStore.waitForFileActions();
           await sendChatMessage(pendingMessage);
         } catch (error) {
@@ -758,7 +763,7 @@ export const ChatImpl = memo(
         resetParsedMessages();
       }
 
-      parseMessages(initialMessages, false);
+      parseMessages(initialMessages, false, true, { autoSelectFile: false });
 
       const activeChatId = chatId.get();
 
@@ -804,7 +809,7 @@ export const ChatImpl = memo(
       void workbenchStore.waitForFileActions().then(() => {
         if (!cancelled && !parsedStarterSetupMessagesRef.current.has(starterSetupMessage.id!)) {
           parsedStarterSetupMessagesRef.current.add(starterSetupMessage.id!);
-          parseMessages(initialMessages, false);
+          parseMessages(initialMessages, false, true, { autoSelectFile: false });
         }
       });
 

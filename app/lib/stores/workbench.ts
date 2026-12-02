@@ -29,6 +29,15 @@ export interface ArtifactState {
 
 export type ArtifactUpdateState = Pick<ArtifactState, 'title' | 'closed'>;
 
+export interface RunActionOptions {
+  /**
+   * When false, file actions do not steal focus from the current editor tab.
+   * Used while replaying chat history, where selecting every file would make
+   * the editor visibly cycle through the project.
+   */
+  autoSelectFile?: boolean;
+}
+
 type Artifacts = MapStore<Record<string, ArtifactState>>;
 
 export type WorkbenchViewType = 'code' | 'diff' | 'preview';
@@ -751,7 +760,7 @@ export class WorkbenchStore {
     return artifact.runner.addAction(data);
   }
 
-  runAction(data: ActionCallbackData, isStreaming: boolean = false) {
+  runAction(data: ActionCallbackData, isStreaming: boolean = false, options?: RunActionOptions) {
     const generation = this.#actionGeneration;
     const streamKey = `${data.artifactId}:${data.actionId}`;
 
@@ -766,7 +775,7 @@ export class WorkbenchStore {
         this.#pendingStreamActions.delete(streamKey);
 
         if (generation === this.#actionGeneration) {
-          void this.#trackAction(data, true, generation).catch((error) => {
+          void this.#trackAction(data, true, generation, options).catch((error) => {
             logger.error('Streamed action failed', error);
           });
         }
@@ -774,19 +783,19 @@ export class WorkbenchStore {
 
       this.#pendingStreamActions.set(streamKey, { data, generation, timer });
     } else {
-      const queuedAction = this.addToExecutionQueue(() => this.#trackAction(data, isStreaming, generation));
+      const queuedAction = this.addToExecutionQueue(() => this.#trackAction(data, isStreaming, generation, options));
 
       if (data.action.type === 'file') {
         this.#fileActionQueue = queuedAction;
       }
     }
   }
-  async #trackAction(data: ActionCallbackData, isStreaming: boolean, generation: number) {
+  async #trackAction(data: ActionCallbackData, isStreaming: boolean, generation: number, options?: RunActionOptions) {
     if (generation !== this.#actionGeneration) {
       return;
     }
 
-    const task = this._runAction(data, isStreaming, generation);
+    const task = this._runAction(data, isStreaming, generation, options);
     this.#inFlightActionTasks.add(task);
 
     try {
@@ -796,7 +805,12 @@ export class WorkbenchStore {
     }
   }
 
-  async _runAction(data: ActionCallbackData, isStreaming: boolean = false, generation = this.#actionGeneration) {
+  async _runAction(
+    data: ActionCallbackData,
+    isStreaming: boolean = false,
+    generation = this.#actionGeneration,
+    options?: RunActionOptions,
+  ) {
     if (generation !== this.#actionGeneration) {
       return;
     }
@@ -847,7 +861,25 @@ export class WorkbenchStore {
        * This is a more complex feature that would be implemented in a future update
        */
 
-      if (this.selectedFile.value !== fullPath) {
+      const existingFile = this.#filesStore.getFile(fullPath);
+      const contentAlreadyRestored = existingFile?.type === 'file' && existingFile.content === data.action.content;
+
+      if (contentAlreadyRestored) {
+        /*
+         * Replaying history after a snapshot restore would otherwise rewrite
+         * every file and steal focus for each one. The file is already on disk
+         * and in the editor, so only settle the action state.
+         */
+        this.#editorStore.updateFile(fullPath, data.action.content);
+
+        if (!isStreaming) {
+          artifact.runner.markActionComplete(data.actionId);
+        }
+
+        return;
+      }
+
+      if (options?.autoSelectFile !== false && this.selectedFile.value !== fullPath) {
         this.setSelectedFile(fullPath);
       }
 

@@ -6,6 +6,14 @@ import { createScopedLogger } from '~/utils/logger';
 
 const logger = createScopedLogger('useMessageParser');
 
+/*
+ * History replay parses every stored action synchronously. When it is off,
+ * file actions can follow the model and focus each file as it is written. When
+ * it is on, the editor stays on the user's current tab instead of cycling
+ * through the project one file at a time.
+ */
+let autoSelectFiles = true;
+
 const messageParser = new EnhancedStreamingMessageParser({
   callbacks: {
     onArtifactOpen: (data) => {
@@ -41,11 +49,11 @@ const messageParser = new EnhancedStreamingMessageParser({
         workbenchStore.addAction(data);
       }
 
-      workbenchStore.runAction(data);
+      workbenchStore.runAction(data, false, { autoSelectFile: autoSelectFiles });
     },
     onActionStream: (data) => {
       logger.trace('onActionStream', data.action);
-      workbenchStore.runAction(data, true);
+      workbenchStore.runAction(data, true, { autoSelectFile: autoSelectFiles });
     },
   },
 });
@@ -66,28 +74,40 @@ export function useMessageParser() {
   }, []);
 
   const parseMessages = useCallback(
-    (messages: { id: string; role?: string }[], isLoading: boolean, allowCodeActions = true) => {
+    (
+      messages: { id: string; role?: string }[],
+      isLoading: boolean,
+      allowCodeActions = true,
+      options?: { autoSelectFile?: boolean },
+    ) => {
       const additions: [number, string][] = [];
+      const previousAutoSelectFiles = autoSelectFiles;
 
-      for (const [index, message] of messages.entries()) {
-        if (message.role === 'assistant' || message.role === 'user') {
-          const messageText = getMessageText(message);
+      autoSelectFiles = options?.autoSelectFile ?? true;
 
-          const parserText = allowCodeActions
-            ? messageText
-            : messageText
-                .replace(/<boltArtifact\b[^>]*>[\s\S]*?<\/boltArtifact\s*>/gi, '')
-                .replace(/<boltAction\b[^>]*>[\s\S]*?<\/boltAction\s*>/gi, '');
-          const newParsedContent = messageParser.parse(
-            message.id,
-            parserText,
-            message.role === 'assistant' && !isLoading,
-          );
+      try {
+        for (const [index, message] of messages.entries()) {
+          if (message.role === 'assistant' || message.role === 'user') {
+            const messageText = getMessageText(message);
 
-          if (newParsedContent) {
-            additions.push([index, newParsedContent]);
+            const parserText = allowCodeActions
+              ? messageText
+              : messageText
+                  .replace(/<boltArtifact\b[^>]*>[\s\S]*?<\/boltArtifact\s*>/gi, '')
+                  .replace(/<boltAction\b[^>]*>[\s\S]*?<\/boltAction\s*>/gi, '');
+            const newParsedContent = messageParser.parse(
+              message.id,
+              parserText,
+              message.role === 'assistant' && !isLoading,
+            );
+
+            if (newParsedContent) {
+              additions.push([index, newParsedContent]);
+            }
           }
         }
+      } finally {
+        autoSelectFiles = previousAutoSelectFiles;
       }
 
       if (additions.length > 0) {
