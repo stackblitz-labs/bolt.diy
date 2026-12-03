@@ -74,7 +74,7 @@ function TabContent({ tab }: { tab: TabType }) {
   if (failed) {
     return (
       <p role="alert" className="text-sm text-bolt-elements-textSecondary">
-        Couldn’t load this section.
+        Could not load this section.
       </p>
     );
   }
@@ -106,7 +106,7 @@ const NAV_GROUPS: { label: string; tabs: TabType[] }[] = [
   { label: 'Preferences', tabs: ['settings'] },
   { label: 'Account', tabs: ['profile', 'notifications'] },
   { label: 'Workspace', tabs: ['features', 'data', 'event-logs'] },
-  { label: 'AI Providers', tabs: ['cloud-providers', 'local-providers'] },
+  { label: 'AI providers', tabs: ['cloud-providers', 'local-providers'] },
   { label: 'Integrations', tabs: ['connectors', 'mcp'] },
   { label: 'Extensions', tabs: ['plugins'] },
 ];
@@ -171,7 +171,7 @@ function OpenControlPanel({ onClose, initialTab, onOpenDocs }: Omit<ControlPanel
   const getStatusMessage = (tabId: TabType): string => {
     switch (tabId) {
       case 'features':
-        return `${unviewedFeatures.length} new feature${unviewedFeatures.length === 1 ? '' : 's'} to explore`;
+        return `${unviewedFeatures.length} new feature${unviewedFeatures.length === 1 ? '' : 's'}`;
       case 'notifications':
         return `${unreadNotifications.length} unread notification${unreadNotifications.length === 1 ? '' : 's'}`;
       case 'connectors':
@@ -183,8 +183,8 @@ function OpenControlPanel({ onClose, initialTab, onOpenDocs }: Omit<ControlPanel
         return currentIssue === 'disconnected'
           ? 'Connection lost'
           : currentIssue === 'high-latency'
-            ? 'High latency detected'
-            : 'Connection issues detected';
+            ? 'Slow connection'
+            : 'Connection problem';
       default:
         return '';
     }
@@ -232,7 +232,7 @@ function OpenControlPanel({ onClose, initialTab, onOpenDocs }: Omit<ControlPanel
                   onClick={onClose}
                   className="mx-4 mt-4 flex appearance-none items-center gap-2 border-0 border-b border-solid border-bolt-elements-borderColor bg-transparent px-2 pb-5 pt-2 text-left text-sm font-semibold text-bolt-elements-textPrimary hover:text-bolt-elements-item-contentAccent"
                 >
-                  <span className="i-ph:arrow-left w-4 h-4" /> Back to project
+                  <span className="i-ph:arrow-left w-4 h-4" /> Close settings
                 </button>
                 <nav className="min-h-0 flex-1 overflow-y-auto modern-scrollbar px-3 py-4">
                   {NAV_GROUPS.map((group) => (
@@ -275,12 +275,9 @@ function OpenControlPanel({ onClose, initialTab, onOpenDocs }: Omit<ControlPanel
                   <RadixDialog.Title className="sr-only">{TAB_LABELS[activeTab]}</RadixDialog.Title>
                 ) : (
                   <div className="mx-auto max-w-5xl">
-                    <RadixDialog.Title className="mb-1 text-2xl font-semibold text-bolt-elements-textPrimary">
-                      Control Panel
+                    <RadixDialog.Title className="mb-6 text-2xl font-semibold text-bolt-elements-textPrimary">
+                      Settings
                     </RadixDialog.Title>
-                    <p className="mb-6 text-sm text-bolt-elements-textSecondary">
-                      Manage your account, preferences, providers, and connected services.
-                    </p>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {visibleTabs.map((tab) => (
                         <div key={tab.id} className="relative min-h-[160px]">

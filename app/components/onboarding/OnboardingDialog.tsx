@@ -286,7 +286,7 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
                 </option>
               ))}
             </select>
-            <label className="block text-sm font-medium" htmlFor="onboarding-api-key">
+            <label className="block text-sm font-medium text-[#f4f1fa]" htmlFor="onboarding-api-key">
               API key
             </label>
             <input

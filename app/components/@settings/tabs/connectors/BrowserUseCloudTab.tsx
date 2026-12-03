@@ -142,7 +142,10 @@ export default function BrowserUseCloudTab() {
         </div>
 
         <div>
-          <label htmlFor="browser-use-api-key" className="mb-2 block text-sm text-bolt-elements-textSecondary">
+          <label
+            htmlFor="browser-use-api-key"
+            className="mb-2 block text-sm font-medium text-bolt-elements-textPrimary"
+          >
             Browser Use API key
           </label>
           <input
