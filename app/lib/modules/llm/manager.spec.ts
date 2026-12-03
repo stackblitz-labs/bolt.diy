@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BaseProvider } from './base-provider';
 import { LLMManager } from './manager';
@@ -14,6 +15,46 @@ class FakeProvider extends BaseProvider {
 
 describe('LLMManager', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('refreshes cached provider models when the provider credential changes (6494f5a, 55cfd5d)', async () => {
+    const manager = LLMManager.getInstance({});
+    const provider = manager.getProvider('OpenRouter')!;
+    const savedCache = provider.cachedDynamicModels;
+    const token = fc.stringMatching(/^[a-zA-Z0-9]{1,16}$/);
+
+    const getDynamicModels = vi
+      .spyOn(provider, 'getDynamicModels')
+      .mockImplementation(async (keys) => [{ ...provider.staticModels[0], label: `Fixture ${keys?.OpenRouter}` }]);
+
+    try {
+      await fc.assert(
+        fc.asyncProperty(fc.uniqueArray(token, { minLength: 2, maxLength: 6 }), async (credentials) => {
+          getDynamicModels.mockClear();
+          provider.cachedDynamicModels = undefined;
+
+          for (const credential of credentials) {
+            const options = { apiKeys: { OpenRouter: credential } };
+
+            const reads = [
+              await manager.getModelListFromProvider(provider, options),
+              await manager.getModelListFromProvider(provider, options),
+            ];
+
+            for (const models of reads) {
+              expect(models.filter((model) => model.name === provider.staticModels[0].name)).toEqual([
+                { ...provider.staticModels[0], label: `Fixture ${credential}` },
+              ]);
+            }
+          }
+
+          expect(getDynamicModels).toHaveBeenCalledTimes(credentials.length);
+        }),
+        { numRuns: 30 },
+      );
+    } finally {
+      provider.cachedDynamicModels = savedCache;
+    }
+  });
 
   it('merges cached dynamic models without duplicating static entries', async () => {
     const manager = LLMManager.getInstance({});

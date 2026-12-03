@@ -1,5 +1,6 @@
 import { isStepCount, jsonSchema, streamText, tool, toUIMessageStream, type ToolSet, type TextStreamPart } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
+import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAgentStreamRecovery, withAgentStreamDeadlines, withAgentToolCallRecovery } from './agent-stream';
 import { toSafeStreamErrorMessage } from '~/lib/.server/api/errors';
@@ -32,6 +33,47 @@ const collect = async <TOOLS extends ToolSet>(
 afterEach(() => vi.useRealTimers());
 
 describe('agent provider recovery', () => {
+  it('terminates a silent stream after one retry across idle deadlines (2fde6f8)', async () => {
+    vi.useFakeTimers();
+
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 10, max: 250 }), async (deadline) => {
+        const model = new MockLanguageModelV4({
+          doStream: async () => ({
+            stream: new ReadableStream({
+              start(controller) {
+                controller.enqueue({ type: 'stream-start', warnings: [] });
+              },
+            }),
+          }),
+        });
+
+        const onRetry = vi.fn();
+        const recovery = createAgentStreamRecovery(onRetry);
+
+        const result = await streamText({
+          model: withAgentStreamDeadlines(model, { firstMs: deadline, idleMs: deadline, attemptMs: deadline * 3 }),
+          prompt: 'Continue.',
+          toolChoice: 'required',
+          tools: { project_list_paths: { inputSchema: jsonSchema({ type: 'object', properties: {} }) } },
+          streamRetries: 0,
+          onError: recovery.onError,
+        });
+
+        const collected = collect(result, (error) => toSafeStreamErrorMessage(recovery.getError(error)));
+        await vi.advanceTimersByTimeAsync(deadline * 2 + 1);
+
+        const chunks = await collected;
+        expect(model.doStreamCalls).toHaveLength(2);
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        expect(chunks.filter((chunk) => chunk.type === 'error')).toEqual([
+          expect.objectContaining({ errorText: expect.stringContaining('provider stopped responding') }),
+        ]);
+      }),
+      { examples: [[20]], numRuns: 15 },
+    );
+  });
+
   it.each([
     '[[{"name":"project_read_file","parameters":{"path":"src/index.css"}}]]',
     '```json\n[{"name":"project_read_file","parameters":{"path":"src/index.css"}}]\n```',

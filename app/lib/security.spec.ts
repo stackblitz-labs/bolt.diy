@@ -1,7 +1,51 @@
-import { describe, it, expect } from 'vitest';
+import fc from 'fast-check';
+import { describe, it, expect, vi } from 'vitest';
 import { checkRateLimit, createSecurityHeaders, withSecurity } from './security';
 
 describe('security middleware', () => {
+  it('admits only same-origin or configured clients for preflights and API requests (0792171)', async () => {
+    const hostname = fc.stringMatching(/^[a-z][a-z0-9]{0,16}$/);
+
+    await fc.assert(
+      fc.asyncProperty(
+        hostname,
+        fc.constantFrom('same-origin', 'configured', 'other'),
+        fc.boolean(),
+        async (host, source, preflight) => {
+          const application = `https://${host}.example`;
+          const configured = `https://${host}.internal.example`;
+
+          const origin =
+            source === 'same-origin' ? application : source === 'configured' ? configured : 'https://other.invalid';
+          vi.stubEnv('VITE_PUBLIC_APP_URL', configured);
+
+          try {
+            const handler = vi.fn(async () => new Response('ok', { headers: { Vary: 'Accept-Encoding' } }));
+            const guarded = withSecurity(handler, { rateLimit: false, allowedMethods: ['POST'] });
+
+            const response = await guarded({
+              request: new Request(`${application}/api/test`, {
+                method: preflight ? 'OPTIONS' : 'POST',
+                headers: { Origin: origin, ...(preflight ? { 'Access-Control-Request-Method': 'POST' } : {}) },
+              }),
+              context: {},
+              params: {},
+            } as never);
+
+            const allowed = source !== 'other';
+
+            expect(response.status).toBe(allowed ? (preflight ? 204 : 200) : 403);
+            expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowed ? origin : null);
+            expect(response.headers.get('Vary')?.toLowerCase().split(/,\s*/)).toContain('origin');
+            expect(handler).toHaveBeenCalledTimes(allowed && !preflight ? 1 : 0);
+          } finally {
+            vi.unstubAllEnvs();
+          }
+        },
+      ),
+    );
+  });
+
   describe('checkRateLimit', () => {
     it('allows requests within the limit', () => {
       const request = new Request('https://example.com/api/test', {

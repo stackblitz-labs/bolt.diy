@@ -20,5 +20,5 @@ export const getLanguageFromExtension = (ext: string): string => {
     md: 'plaintext',
     sh: 'bash',
   };
-  return map[ext] || 'typescript';
+  return Object.hasOwn(map, ext) ? map[ext] : 'typescript';
 };

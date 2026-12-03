@@ -36,16 +36,29 @@ import { fileURLToPath } from 'node:url';
 const DOM_TESTS = [
   // React rendering
   'app/routes.spec.tsx',
+  'app/components/@settings/tabs/profile/ProfileTab.spec.tsx',
   'app/components/chat/Artifact.spec.tsx',
+  'app/components/chat/ChatBox.spec.tsx',
+  'app/components/chat/ImportFolderButton.spec.tsx',
   'app/components/chat/ImportZipButton.spec.tsx',
+  'app/components/chat/UserMessage.spec.tsx',
+  'app/components/workbench/FileTree.spec.tsx',
+  'app/components/workbench/Search.spec.tsx',
   'app/components/workbench/WorkbenchReopenButton.spec.tsx',
   'app/lib/hooks/useMessageParser.spec.ts',
+  'app/lib/hooks/usePromptEnhancer.spec.ts',
+  'app/lib/hooks/useSettings.spec.ts',
+  'app/lib/hooks/useShortcuts.spec.ts',
+  'app/lib/hooks/useStickToBottom.spec.tsx',
+  'app/lib/hooks/useGit.spec.ts',
   'app/lib/persistence/useChatHistory.spec.tsx',
+  'app/utils/folderImport.spec.ts',
 
   // Browser storage / globals
   'app/lib/api/cookies.spec.ts',
   'app/lib/persistence/chatCache.spec.ts',
   'app/lib/services/importExportService.spec.ts',
+  'app/lib/security/sanitize.spec.ts',
 
   /*
    * tests/ — every suite here is UI-facing.

@@ -1,4 +1,5 @@
 import type { PathWatcherEvent, WebContainer } from '@webcontainer/api';
+import fc from 'fast-check';
 import { afterEach, expect, it, vi } from 'vitest';
 import { FilesStore } from './files';
 import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
@@ -6,6 +7,80 @@ import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it('saves any text into an existing empty file and can clear and refill it (8deee04)', async () => {
+  vi.stubGlobal('self', globalThis);
+
+  await fc.assert(
+    fc.asyncProperty(fc.string(), fc.string(), async (firstContent, nextContent) => {
+      const workdir = '/home/project';
+      const filePath = `${workdir}/notes.txt`;
+      const writeFile = vi.fn(async () => undefined);
+      const container = { workdir, fs: { writeFile }, internal: { watchPaths: vi.fn() } } as unknown as WebContainer;
+      const store = new FilesStore(Promise.resolve(container));
+      store.files.set({ [filePath]: { type: 'file', content: '', isBinary: false } });
+
+      for (const content of [firstContent, '', nextContent]) {
+        await store.saveFile(filePath, content);
+
+        expect(store.getFile(filePath)?.content).toBe(content);
+      }
+
+      expect(writeFile.mock.calls).toEqual([
+        ['notes.txt', firstContent],
+        ['notes.txt', ''],
+        ['notes.txt', nextContent],
+      ]);
+    }),
+  );
+});
+
+it('remembers recursive deletions when reconstructing the file store (f02e10c)', async () => {
+  const label = fc.stringMatching(/^[a-z][a-z0-9]{0,20}$/);
+  vi.stubGlobal('self', globalThis);
+
+  await fc.assert(
+    fc.asyncProperty(label, fc.uniqueArray(label, { minLength: 1, maxLength: 6 }), async (name, files) => {
+      const saved = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => saved.get(key) ?? null,
+        setItem: (key: string, value: string) => saved.set(key, value),
+        removeItem: (key: string) => saved.delete(key),
+      });
+
+      const workdir = '/home/project';
+      const removed = `${workdir}/${name}`;
+      const sibling = `${workdir}/${name}-other.txt`;
+      const file = { type: 'file', content: 'fixture', isBinary: false } as const;
+
+      const original = {
+        [removed]: { type: 'folder' as const },
+        ...Object.fromEntries(files.map((fileName) => [`${removed}/nested/${fileName}.txt`, file])),
+        [sibling]: file,
+      };
+
+      const rm = vi.fn(async () => undefined);
+      const container = { workdir, fs: { rm }, internal: { watchPaths: vi.fn() } } as unknown as WebContainer;
+      const store = new FilesStore(Promise.resolve(container));
+      store.files.set(original);
+
+      await store.deleteFolder(removed);
+      expect(rm).toHaveBeenCalledExactlyOnceWith(name, { recursive: true });
+
+      const restored = new FilesStore(Promise.resolve(container));
+      restored.files.set(original);
+      await Promise.resolve();
+
+      expect(restored.filesCount).toBe(1);
+      expect(restored.getFile(sibling)).toEqual(file);
+      expect(restored.getFileOrFolder(removed)).toBeUndefined();
+      expect(files.map((fileName) => restored.getFile(`${removed}/nested/${fileName}.txt`))).toEqual(
+        files.map(() => undefined),
+      );
+    }),
+    { numRuns: 25 },
+  );
 });
 
 it('clears the file store without waiting for a fresh WebContainer to boot', async () => {

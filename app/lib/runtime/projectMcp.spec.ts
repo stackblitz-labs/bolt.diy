@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { atom } from 'nanostores';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -59,6 +60,37 @@ function processWithOutput(output: string, exitCode: number | Promise<number>) {
 }
 
 describe('project command tools', () => {
+  it('starts a restored project only after a successful install for any exit code (51975a4)', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 0, max: 255 }), async (exitCode) => {
+        spawn.mockReset();
+        spawn.mockResolvedValueOnce(processWithOutput('install output\n', exitCode));
+        spawn.mockResolvedValueOnce(processWithOutput('server output\n', 0));
+
+        const startup = startRestoredProject(
+          { type: 'Node.js', setupCommand: 'npm install', startCommand: 'npm run dev', followupMessage: '' },
+          { generation: workbenchStore.projectGeneration.get(), chatId: 'command-test' },
+        );
+
+        try {
+          if (exitCode === 0) {
+            await expect(startup).resolves.toBeUndefined();
+            expect(spawn.mock.calls).toEqual([
+              ['/bin/jsh', ['-c', 'npm install']],
+              ['/bin/jsh', ['-c', 'npm run dev']],
+            ]);
+          } else {
+            await expect(startup).rejects.toThrow(`Command exited with code ${exitCode}.`);
+            expect(spawn).toHaveBeenCalledExactlyOnceWith('/bin/jsh', ['-c', 'npm install']);
+          }
+        } finally {
+          await closeProjectMcpBridge();
+        }
+      }),
+      { examples: [[0], [1], [127]], numRuns: 25 },
+    );
+  });
+
   it.each([0, 1])('starts a restored project only after its install exits successfully (%i)', async (exitCode) => {
     const installExit = Promise.withResolvers<number>();
     const startedInstall = Promise.withResolvers<void>();
@@ -633,6 +665,45 @@ describe('targeted project file edits', () => {
     expect(saveFileContent).toHaveBeenCalledExactlyOnceWith(
       '/home/project/src/App.tsx',
       'const styles = {\nbutton: green\n};\n',
+    );
+  });
+
+  it('uses a matching read revision and refuses the same edit after a concurrent change (74e2c87)', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.stringMatching(/^[a-z0-9]{1,24}$/), fc.boolean(), async (label, concurrentChange) => {
+        const path = 'notes.txt';
+        const text = `before\nlabel: ${label}\nafter\n`;
+        const updated = `before\nlabel: updated-${label}\nafter\n`;
+        const client = await createProjectMcpBridge();
+        saveFileContent.mockClear();
+        readFile.mockResolvedValue(new TextEncoder().encode(text));
+
+        try {
+          const read = await client.callTool('project_read_file', { path });
+          expect(read.structuredContent).toMatchObject({ content: text, revision: expect.any(String) });
+
+          if (concurrentChange) {
+            readFile.mockResolvedValue(new TextEncoder().encode(`user edit\n${text}`));
+          }
+
+          const patch = await client.callTool('project_patch_file', {
+            path,
+            oldText: `label: ${label}`,
+            newText: `label: updated-${label}`,
+          });
+
+          if (concurrentChange) {
+            expect(patch.isError).toBe(true);
+            expect(saveFileContent).not.toHaveBeenCalled();
+          } else {
+            expect(patch.structuredContent).toMatchObject({ patched: true, changed: true });
+            expect(saveFileContent).toHaveBeenCalledExactlyOnceWith('/home/project/notes.txt', updated);
+          }
+        } finally {
+          await client.close();
+        }
+      }),
+      { numRuns: 25 },
     );
   });
 

@@ -1,8 +1,25 @@
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { EditorStore } from './editor';
 import type { FileMap, FilesStore } from './files';
 
 describe('editor document reconciliation', () => {
+  it('updates the binary flag when a selected file changes type while retaining its content (18f1b25)', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.boolean(), (content, initiallyBinary) => {
+        const editor = new EditorStore({} as FilesStore);
+        const path = '/home/project/asset';
+
+        editor.setSelectedFile(path);
+
+        for (const isBinary of [initiallyBinary, !initiallyBinary, initiallyBinary]) {
+          editor.setDocuments({ [path]: { type: 'file', content, isBinary } });
+          expect(editor.currentDocument.get()).toMatchObject({ filePath: path, value: content, isBinary });
+        }
+      }),
+    );
+  });
+
   const entry = (content: string) => ({ type: 'file' as const, isBinary: false, content });
   const draftPath = '/home/project/draft.ts';
   const changedPath = '/home/project/changed.ts';

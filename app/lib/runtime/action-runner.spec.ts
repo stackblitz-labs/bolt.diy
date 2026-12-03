@@ -1,9 +1,47 @@
 import type { WebContainer } from '@webcontainer/api';
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { ActionRunner } from './action-runner';
 import type { BoltShell } from '~/utils/shell';
 
 describe('ActionRunner file actions', () => {
+  it('writes project-relative and absolute paths to the same workspace location', async () => {
+    const segment = fc.stringMatching(/^[a-z][a-z0-9-]{0,15}$/);
+    const directories = fc.array(segment, { maxLength: 4 });
+
+    await fc.assert(
+      fc.asyncProperty(directories, segment, fc.string(), async (parents, name, content) => {
+        const workdir = '/home/project';
+        const relativePath = [...parents, `${name}.txt`].join('/');
+
+        for (const filePath of [relativePath, `${workdir}/${relativePath}`]) {
+          const fs = { mkdir: vi.fn(), writeFile: vi.fn() };
+          const container = { workdir, fs } as unknown as WebContainer;
+          const runner = new ActionRunner(Promise.resolve(container), () => ({}) as BoltShell);
+
+          const action = {
+            artifactId: 'artifact',
+            messageId: 'message',
+            actionId: 'write',
+            action: { type: 'file' as const, filePath, content },
+          };
+
+          runner.addAction(action);
+          await runner.runAction(action);
+
+          expect(fs.writeFile).toHaveBeenCalledExactlyOnceWith(relativePath, content);
+          expect(runner.actions.get().write.status).toBe('complete');
+
+          if (parents.length > 0) {
+            expect(fs.mkdir).toHaveBeenCalledExactlyOnceWith(parents.join('/'), { recursive: true });
+          } else {
+            expect(fs.mkdir).not.toHaveBeenCalled();
+          }
+        }
+      }),
+    );
+  });
+
   it('marks a file action failed when creating its directory fails', async () => {
     const webcontainer = {
       workdir: '/project',

@@ -71,7 +71,7 @@ export class PromptLibrary {
       return getProjectToolPrompt(options);
     }
 
-    const prompt = this.library[promptId] ?? this.library.default;
+    const prompt = Object.hasOwn(this.library, promptId) ? this.library[promptId] : this.library.default;
 
     if (!prompt) {
       throw new Error(`No prompt template is registered for "${promptId}" and no default exists.`);

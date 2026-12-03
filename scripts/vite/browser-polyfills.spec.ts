@@ -2,11 +2,31 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import fc from 'fast-check';
 import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { browserPolyfills } from './browser-polyfills';
 
 describe('browser polyfills production build', () => {
+  it('injects browser process globals into path-browserify without touching generated runtime modules (31aff28)', () => {
+    const plugin = browserPolyfills();
+    const pathSegment = fc.stringMatching(/^[a-z][a-z0-9-]{0,20}$/);
+
+    fc.assert(
+      fc.property(pathSegment, fc.constantFrom('js', 'mjs', 'cjs'), fc.boolean(), (folder, extension, query) => {
+        const code = 'export const cwd = process.cwd();';
+        const filename = `/${folder}/node_modules/path-browserify/index.${extension}${query ? '?v=fixture' : ''}`;
+        const transformed = plugin.transform(code, filename);
+
+        expect(transformed?.code).toContain('globalThis.process ??= __boltProcess');
+        expect(transformed?.code.endsWith(code)).toBe(true);
+        expect(plugin.transform(code, `\0rolldown/${folder}.${extension}`)).toBeNull();
+        expect(plugin.applyToEnvironment({ name: 'ssr' })).toBe(false);
+        expect(plugin.applyToEnvironment({ name: 'client' })).toBe(true);
+      }),
+    );
+  });
+
   it('keeps generated runtime modules independent of the polyfills they initialize', () => {
     const plugin = browserPolyfills();
 

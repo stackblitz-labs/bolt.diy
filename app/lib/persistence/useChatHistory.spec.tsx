@@ -1,8 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { UIMessage } from 'ai';
+import fc from 'fast-check';
 import { atom } from 'nanostores';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getCachedSnapshot, invalidateChatCache } from './chatCache';
+import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatWithNextId } from './db';
 import { getMessageText } from './messageMigration';
 
@@ -169,6 +170,41 @@ describe('useChatHistory chat switching', () => {
     renderHook(() => useChatHistory());
 
     await waitFor(() => expect(getCachedSnapshot).toHaveBeenCalledWith({}, '1'));
+  });
+
+  it('loads exactly the saved history through the message selected by rewind (fdc80a1)', async () => {
+    const useChatHistory = await importHook();
+
+    await fc.assert(
+      fc.asyncProperty(fc.array(fc.string(), { minLength: 2, maxLength: 10 }), fc.nat(30), async (texts, point) => {
+        const messages: UIMessage[] = texts.map((text, index) => ({
+          id: `m-${index}`,
+          role: index % 2 === 0 ? 'user' : 'assistant',
+          parts: [{ type: 'text', text }],
+        }));
+
+        const index = point % messages.length;
+        routeId = 'chat-a';
+        routeSearch = `rewindTo=${messages[index].id}`;
+        vi.mocked(getCachedMessages).mockResolvedValueOnce({
+          id: records['chat-a'].id,
+          urlId: 'chat-a',
+          description: 'Saved chat',
+          timestamp: new Date(0).toISOString(),
+          messages,
+        });
+
+        const { result, unmount } = renderHook(() => useChatHistory());
+
+        try {
+          await waitFor(() => expect(result.current.ready).toBe(true));
+          expect(result.current.initialMessages).toEqual(messages.slice(0, index + 1));
+        } finally {
+          unmount();
+        }
+      }),
+      { examples: [[['first', 'second'], 0]], numRuns: 12 },
+    );
   });
 
   it('restores snapshot files and detects install and startup commands once per chat opening', async () => {
@@ -526,6 +562,67 @@ describe('useChatHistory chat switching', () => {
 
     expect(setMessages).toHaveBeenCalledTimes(1);
     expect(setSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('discards every queued save from an outgoing chat when switching with a write in flight (8c53804, 90d1912)', async () => {
+    const useChatHistory = await importHook();
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom('chat-b', '3'),
+        fc.array(fc.string(), { minLength: 1, maxLength: 8 }),
+        async (destination, queuedReplies) => {
+          routeId = 'chat-a';
+          setMessages.mockClear();
+          setSnapshot.mockClear();
+
+          const { rerender, result, unmount } = renderHook(() => useChatHistory());
+
+          let releaseWrite!: () => void;
+
+          const gate = new Promise<void>((resolve) => {
+            releaseWrite = resolve;
+          });
+          const reply = (index: number, text: string): UIMessage[] => [
+            { id: `chat-a-reply-${index}`, role: 'assistant', parts: [{ type: 'text', text }] },
+          ];
+
+          const writes: Promise<unknown>[] = [];
+
+          try {
+            await waitFor(() => expect(result.current.ready).toBe(true));
+            setMessages.mockImplementationOnce(async () => {
+              await gate;
+              return undefined;
+            });
+
+            writes.push(result.current.storeMessageHistory(reply(0, 'in flight')));
+            await waitFor(() => expect(setMessages).toHaveBeenCalledTimes(1));
+
+            for (const [index, text] of queuedReplies.entries()) {
+              writes.push(result.current.storeMessageHistory(reply(index + 1, text)));
+            }
+
+            routeId = destination;
+            rerender();
+
+            await act(async () => {
+              releaseWrite();
+              await Promise.all(writes);
+            });
+            await waitFor(() => expect(result.current.initialMessages[0]?.id).toBe(`${destination}-user`));
+
+            expect(setMessages).toHaveBeenCalledTimes(1);
+            expect(setSnapshot).not.toHaveBeenCalled();
+          } finally {
+            releaseWrite();
+            await Promise.allSettled(writes);
+            unmount();
+          }
+        },
+      ),
+      { numRuns: 12 },
+    );
   });
 
   it('checkpoints streaming history and immediately saves the finished response', async () => {

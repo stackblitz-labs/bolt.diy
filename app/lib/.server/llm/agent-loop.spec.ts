@@ -1,5 +1,6 @@
 import { generateText, isStepCount, simulateReadableStream, streamText, toUIMessageStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createAgentLoopTools } from './agent-loop';
 import { repairBuildToolCall } from './project-tool-input';
@@ -22,26 +23,18 @@ const part = (name: string, output: Record<string, unknown>, id = name) => ({
   state: 'output-available',
   output,
 });
-const verified: AnyMessage[] = [
-  user,
-  {
-    role: 'assistant',
-    parts: [
-      part('agent_plan', { plan }),
-      part('project_patch_file', { patched: true }, 'edit'),
-      part(
-        'project_run_command',
-        { processId: 'server', purpose: 'run', status: 'running', previewReady: true },
-        'run',
-      ),
-      part(
-        'project_run_command',
-        { processId: 'check', purpose: 'test', status: 'exited', exitCode: 0, previewReady: true },
-        'check',
-      ),
-    ],
-  },
+const verifiedResults = [
+  part('project_patch_file', { patched: true }, 'edit'),
+  part('project_run_command', { processId: 'server', purpose: 'run', status: 'running', previewReady: true }, 'run'),
+  part(
+    'project_run_command',
+    { processId: 'check', purpose: 'test', status: 'exited', exitCode: 0, previewReady: true },
+    'check',
+  ),
 ];
+
+const verified: AnyMessage[] = [user, { role: 'assistant', parts: [part('agent_plan', { plan }), ...verifiedResults] }];
+
 const completion = {
   outcome: 'complete' as const,
   summary: 'Button updated and checks pass.',
@@ -51,6 +44,45 @@ const completion = {
 const executeOptions = { toolCallId: 'complete', messages: [], context: {} };
 
 describe('agent plan and completion tools', () => {
+  it('attaches recorded evidence to every completed criterion regardless of model-supplied evidence (7fd6e15)', async () => {
+    const id = fc.stringMatching(/^[a-z][a-z0-9]{0,20}$/);
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.uniqueArray(id, { minLength: 1, maxLength: 8 }),
+        fc.array(id, { maxLength: 20 }),
+        async (criteria, supplied) => {
+          const evidence = ['edit', 'run', 'check'];
+          const customPlan = { ...plan, criteria: criteria.map((id) => ({ id, description: `Verify ${id}` })) };
+
+          const history = [
+            user,
+            {
+              role: 'assistant',
+              parts: [part('agent_plan', { plan: customPlan }), ...verifiedResults],
+            },
+          ];
+
+          const loop = createAgentLoopTools(history, true, true);
+          const reported = criteria.toReversed().map((id) => ({ id, evidence: supplied }));
+
+          const finalized = await loop.tools.agent_complete.execute!(
+            { ...completion, criteria: reported },
+            executeOptions,
+          );
+
+          expect(finalized).toMatchObject({
+            completed: true,
+            criteria: criteria.map((id) => ({ id, evidence })),
+          });
+          expect(
+            await loop.tools.agent_complete.execute!({ ...completion, criteria: reported.slice(1) }, executeOptions),
+          ).toMatchObject({ completed: false, isError: true });
+        },
+      ),
+    );
+  });
+
   it('requires the plan tool first and enforces preview criteria for starter builds', async () => {
     const loop = createAgentLoopTools([user], true, true);
     expect(loop.prepareStep({ steps: [] })).toEqual({
