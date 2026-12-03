@@ -4,6 +4,7 @@
 
 import type { UIMessage } from 'ai';
 import type { IChatMetadata } from './db'; // Import IChatMetadata
+import type { SnapshotRecord } from './types';
 
 export interface Chat {
   id: string;
@@ -112,22 +113,22 @@ export async function deleteChat(db: IDBDatabase, id: string): Promise<void> {
 }
 
 /**
- * Delete all chats
+ * Delete all chats and their snapshots, retaining the snapshots for undo.
  * @param db The IndexedDB database instance
- * @returns A promise that resolves when all chats are deleted
+ * @returns The deleted records after the transaction commits
  */
-export async function deleteAllChats(db: IDBDatabase): Promise<void> {
+export async function deleteAllChats(db: IDBDatabase): Promise<{ chats: Chat[]; snapshots: SnapshotRecord[] }> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(['chats'], 'readwrite');
-    const store = transaction.objectStore('chats');
-    const request = store.clear();
+    const transaction = db.transaction(['chats', 'snapshots'], 'readwrite');
+    const chats = transaction.objectStore('chats');
+    const snapshots = transaction.objectStore('snapshots');
+    const previousChats = chats.getAll();
+    const previousSnapshots = snapshots.getAll();
 
-    request.onsuccess = () => {
-      resolve();
-    };
+    chats.clear();
+    snapshots.clear();
 
-    request.onerror = () => {
-      reject(request.error);
-    };
+    transaction.oncomplete = () => resolve({ chats: previousChats.result, snapshots: previousSnapshots.result });
+    transaction.onabort = () => reject(transaction.error ?? new Error('Chat deletion was aborted'));
   });
 }

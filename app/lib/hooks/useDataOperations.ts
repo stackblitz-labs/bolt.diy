@@ -635,12 +635,9 @@ export function useDataOperations({
     });
 
     try {
-      // Step 1: Save current chats for potential undo
-      showProgress('Backing up current chats', 25);
-
-      const previous = { chats: await getAllChatRecords(db), exportDate: new Date().toISOString() };
       showProgress('Deleting chats from database', 50);
-      await ImportExportService.deleteAllChats(db);
+
+      const previous = await ImportExportService.deleteAllChats(db);
       invalidateChatCache();
       setLastOperation({ type: 'reset-chats', data: { previous } });
 
@@ -850,7 +847,10 @@ export function useDataOperations({
         case 'import-chats':
         case 'reset-chats': {
           const replace = lastOperation.type === 'import-chats';
-          await writeChatBackup(db, lastOperation.data.previous.chats, { replace });
+          await writeChatBackup(db, lastOperation.data.previous.chats, {
+            replace,
+            snapshots: lastOperation.data.previous.snapshots,
+          });
           invalidateChatCache();
 
           if (replace) {
