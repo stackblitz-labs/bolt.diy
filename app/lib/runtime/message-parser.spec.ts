@@ -277,6 +277,45 @@ describe('malformed actions', () => {
 });
 
 describe('EnhancedStreamingMessageParser', () => {
+  it('emits file writes from both text formats once across cumulative updates', () => {
+    const native = '<|tool_call_start|>write(path="src/first.txt", content="first\\nline")<|tool_call_end|>';
+    const xml = '<tool_call><function=write>{"path":"src/second.txt","content":"second"}</function></tool_call>';
+    const input = 'Before ' + native + ' between ' + xml + ' after';
+
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 24 }), (chunkSize) => {
+        const onActionClose = vi.fn<ActionCallback>();
+        const parser = new EnhancedStreamingMessageParser({ callbacks: { onActionClose } });
+
+        let output = '';
+
+        for (let end = chunkSize; end < input.length; end += chunkSize) {
+          output += parser.parse('message', input.slice(0, end));
+        }
+
+        output += parser.parse('message', input, true);
+        expect(output).not.toContain('<tool_call>');
+        expect(output).not.toContain('<|tool_call_start|>');
+        expect(output).toMatch(/^Before .* between .* after$/);
+        expect(onActionClose.mock.calls.map(([data]) => data.action)).toEqual([
+          { type: 'file', filePath: expect.stringMatching(/\/src\/first\.txt$/), content: 'first\nline\n' },
+          { type: 'file', filePath: expect.stringMatching(/\/src\/second\.txt$/), content: 'second\n' },
+        ]);
+      }),
+      { examples: [[1]], numRuns: 24 },
+    );
+  });
+
+  it('holds an incomplete text tool call until finalization', () => {
+    const onActionClose = vi.fn<ActionCallback>();
+    const parser = new EnhancedStreamingMessageParser({ callbacks: { onActionClose } });
+    const input = 'Before <tool_call><function=write>';
+
+    expect(parser.parse('message', input)).toBe('Before ');
+    expect(parser.parse('message', input, true)).toContain('unsupported tool call');
+    expect(onActionClose).not.toHaveBeenCalled();
+  });
+
   it('turns fenced code into a file action when the response supplies a file path (39d0775)', () => {
     const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,23}$/);
     const identifier = fc.stringMatching(/^[a-z][a-z0-9]{0,23}$/);
