@@ -6,10 +6,37 @@ import {
   getMessages,
   getMessagesById,
   getMessagesByUrlId,
+  getSelectedChatRecords,
   openDatabase,
   setMessages,
 } from './db';
 import { getMessageText } from './messageMigration';
+
+it('exports selected records in selection order with their original message fields', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+
+  const db = (await openDatabase())!;
+
+  const legacyMessage = {
+    id: 'm1',
+    role: 'user' as const,
+    parts: [],
+    content: 'legacy content',
+    annotations: ['preserved'],
+  };
+
+  try {
+    await setMessages(db, '1', [legacyMessage], 'first');
+    await setMessages(db, '2', [], 'second');
+
+    const records = await getSelectedChatRecords(db, ['2', 'missing', '1']);
+    expect(records.map((record) => record.id)).toEqual(['2', '1']);
+    expect(records[1].messages).toEqual([legacyMessage]);
+  } finally {
+    db.close();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('keeps existing public URLs reachable and reserves both kinds of route IDs for new chats', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());

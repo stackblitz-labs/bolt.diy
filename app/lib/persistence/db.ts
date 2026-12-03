@@ -77,10 +77,27 @@ export async function getAllChatRecords(db: IDBDatabase): Promise<ChatHistoryIte
     const store = transaction.objectStore('chats');
     const request = store.getAll();
 
-    // The sidebar only needs metadata. The readers used to open chats still migrate their messages.
+    // Sidebar and backup callers need the stored records without read-time migration.
     request.onsuccess = () => resolve(request.result as ChatHistoryItem[]);
     request.onerror = () => reject(request.error);
   });
+}
+
+export async function getSelectedChatRecords(db: IDBDatabase, ids: string[]): Promise<ChatHistoryItem[]> {
+  const store = db.transaction('chats', 'readonly').objectStore('chats');
+
+  const records = await Promise.all(
+    ids.map(
+      (id) =>
+        new Promise<ChatHistoryItem | undefined>((resolve, reject) => {
+          const request = store.get(id);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        }),
+    ),
+  );
+
+  return records.filter((record) => record !== undefined);
 }
 
 /*
