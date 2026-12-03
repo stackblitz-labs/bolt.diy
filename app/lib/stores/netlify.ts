@@ -1,6 +1,7 @@
 import { atom } from 'nanostores';
 import { toast } from 'react-toastify';
 import { logStore } from './logs';
+import { fetchNetlify } from '~/lib/services/netlifyApi';
 import type { NetlifyConnection, NetlifyConnectionState, NetlifyUser } from '~/types/netlify';
 
 // Initialize with stored connection or environment variable
@@ -36,11 +37,7 @@ export async function initializeNetlifyConnection() {
   try {
     isConnecting.set(true);
 
-    const response = await fetch('https://api.netlify.com/api/v1/user', {
-      headers: {
-        Authorization: `Bearer ${envToken}`,
-      },
-    });
+    const response = await fetchNetlify(envToken, '/user');
 
     if (!response.ok) {
       throw new Error(`Failed to connect to Netlify: ${response.statusText}`);
@@ -85,11 +82,8 @@ export async function fetchNetlifyStats(token: string) {
   try {
     isFetchingStats.set(true);
 
-    const sitesResponse = await fetch('https://api.netlify.com/api/v1/sites', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
+    const sitesResponse = await fetchNetlify(token, '/sites', {
+      headers: { 'Content-Type': 'application/json' },
     });
 
     if (!sitesResponse.ok) {

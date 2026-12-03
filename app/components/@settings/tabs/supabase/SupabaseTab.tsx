@@ -7,6 +7,7 @@ import { ServiceResourceList } from '~/components/@settings/shared/ServiceResour
 import { ServiceStatsPanel } from '~/components/@settings/shared/ServiceStatsPanel';
 import { Badge } from '~/components/ui/Badge';
 import { Button } from '~/components/ui/Button';
+import { useConnectionTest } from '~/lib/hooks/useConnectionTest';
 import {
   supabaseConnection,
   updateSupabaseConnection,
@@ -37,6 +38,16 @@ const SupabaseLogo = () => (
   </svg>
 );
 
+function requestSupabaseAccount(token: string) {
+  return fetch('/api/supabase', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ token }),
+  });
+}
+
 export default function SupabaseTab() {
   const connection = useStore(supabaseConnection);
   const isConnecting = useStore(supabaseConnecting);
@@ -47,12 +58,6 @@ export default function SupabaseTab() {
   const [isProjectsExpanded, setIsProjectsExpanded] = useState(true);
   const [tokenInput, setTokenInput] = useState('');
 
-  const [connectionTest, setConnectionTest] = useState<{
-    status: 'success' | 'error' | 'testing';
-    message: string;
-    timestamp?: number;
-  } | null>(null);
-
   // Service-specific connection logic
   const handleConnect = async (): Promise<void> => {
     if (!tokenInput.trim()) {
@@ -62,13 +67,7 @@ export default function SupabaseTab() {
 
     try {
       // Fetch user and stats via API
-      const response = await fetch('/api/supabase', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ token: tokenInput }),
-      });
+      const response = await requestSupabaseAccount(tokenInput);
 
       if (!response.ok) {
         throw new Error(`Connection failed: ${response.status}`);
@@ -120,51 +119,10 @@ export default function SupabaseTab() {
     toast.success('Supabase stats refreshed');
   };
 
-  const handleTestConnection = async (): Promise<void> => {
-    if (!connection.token) {
-      setConnectionTest({
-        status: 'error',
-        message: 'No token available',
-        timestamp: Date.now(),
-      });
-      return;
-    }
-
-    setConnectionTest({
-      status: 'testing',
-      message: 'Testing connection...',
-    });
-
-    try {
-      const response = await fetch('/api/supabase', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ token: connection.token }),
-      });
-
-      if (response.ok) {
-        setConnectionTest({
-          status: 'success',
-          message: 'Connection successful',
-          timestamp: Date.now(),
-        });
-      } else {
-        setConnectionTest({
-          status: 'error',
-          message: `Connection failed: ${response.status}`,
-          timestamp: Date.now(),
-        });
-      }
-    } catch {
-      setConnectionTest({
-        status: 'error',
-        message: 'Connection test failed',
-        timestamp: Date.now(),
-      });
-    }
-  };
+  const { testResult: connectionTest, testConnection: handleTestConnection } = useConnectionTest({
+    canTest: !!connection.token,
+    request: () => requestSupabaseAccount(connection.token),
+  });
 
   const handleProjectSelect = async (projectId: string) => {
     if (!connection.token) {
