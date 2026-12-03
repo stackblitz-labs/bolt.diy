@@ -112,6 +112,9 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
    */
   const loadedChatIdRef = useRef<string | undefined>(undefined);
   const loadedRewindIdRef = useRef<string | null>(null);
+
+  // A superseded route can leave cleanup pending after the loaded chat ID is cleared.
+  const workbenchResetPendingRef = useRef(false);
   const loadGenerationRef = useRef(0);
   const routeHandoffChatIdRef = useRef<string | undefined>(undefined);
   const pendingChatCreationRef = useRef<Promise<{ id: string; urlId?: string }> | undefined>(undefined);
@@ -197,6 +200,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
 
             if (
               !rewindId &&
+              !workbenchResetPendingRef.current &&
               routeHandoffChatIdRef.current === storedMessages.id &&
               loadedChatIdRef.current === storedMessages.id
             ) {
@@ -212,7 +216,9 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
             }
 
             const replaceProject =
-              loadedChatIdRef.current !== storedMessages.id || loadedRewindIdRef.current !== rewindId;
+              workbenchResetPendingRef.current ||
+              loadedChatIdRef.current !== storedMessages.id ||
+              loadedRewindIdRef.current !== rewindId;
 
             let validSnapshot: Snapshot = snapshot || { chatIndex: '', files: {} };
             let range = getSnapshotHistoryRange(messages, validSnapshot, rewindId);
@@ -237,6 +243,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
             if (replaceProject) {
               await serializeFilesystemTransition(async () => {
                 if (isCurrentLoad()) {
+                  workbenchResetPendingRef.current = true;
                   loadedChatIdRef.current = undefined;
                   await workbenchStore.resetWorkbench(isCurrentLoad);
                 }
@@ -266,6 +273,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
 
             loadedChatIdRef.current = storedMessages.id;
             loadedRewindIdRef.current = rewindId;
+            workbenchResetPendingRef.current = false;
             setArchivedMessages(archived);
             setChatChanged(replaceProject);
             setRestoredProject(restoredProject);
@@ -294,7 +302,12 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
           try {
             await serializeFilesystemTransition(async () => {
               if (isCurrentLoad()) {
+                workbenchResetPendingRef.current = true;
                 await workbenchStore.resetWorkbench(isCurrentLoad);
+
+                if (isCurrentLoad()) {
+                  workbenchResetPendingRef.current = false;
+                }
               }
             });
           } catch (resetError) {
@@ -331,9 +344,10 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       }
 
       // Clean reset when switching to a fresh chat (e.g., /)
-      const leftChat = loadedChatIdRef.current !== undefined;
+      const leftChat = loadedChatIdRef.current !== undefined || workbenchResetPendingRef.current;
 
       if (leftChat) {
+        workbenchResetPendingRef.current = true;
         loadedChatIdRef.current = undefined;
       }
 
@@ -346,6 +360,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       })
         .then(() => {
           if (isCurrentLoad()) {
+            workbenchResetPendingRef.current = false;
             setReady(true);
           }
         })

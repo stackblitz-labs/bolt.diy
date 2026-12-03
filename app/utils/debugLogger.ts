@@ -27,29 +27,17 @@ export type {
 // Lazy loading keeps the debug logger independent of the log store at startup.
 type DebugLogStore = typeof import('~/lib/stores/logs').logStore;
 
-let logStore: DebugLogStore | undefined;
 let pendingLogStore: Promise<DebugLogStore | undefined> | undefined;
 
 function loadLogStore() {
   pendingLogStore ??= import('~/lib/stores/logs')
-    .then(({ logStore: store }) => {
-      logStore = store;
-      return store;
-    })
+    .then(({ logStore }) => logStore)
     .catch(() => {
       pendingLogStore = undefined;
       return undefined;
     });
 
   return pendingLogStore;
-}
-
-function getLogStore() {
-  if (!logStore && typeof window !== 'undefined') {
-    void loadLogStore();
-  }
-
-  return logStore;
 }
 
 // Configuration interface for debug logger
@@ -542,26 +530,23 @@ class DebugLogger {
         this._flushTerminalLogs();
       }
 
-      const [systemInfo, appInfo, performanceInfo, state] = await Promise.all([
+      const [systemInfo, appInfo, performanceInfo, logStore] = await Promise.all([
         collectSystemInfo(),
         collectAppInfo(),
         Promise.resolve(collectPerformanceInfo()),
-        Promise.resolve(collectStateInfo(getLogStore())),
+        loadLogStore(),
       ]);
-
-      // Get logs from logStore with proper error handling
-      const logStoreLogs = await this._getLogStoreLogs();
 
       const debugData: DebugLogData = {
         timestamp: new Date().toISOString(),
         sessionId: this._generateSessionId(),
         systemInfo,
         appInfo,
-        logs: [...this._logs.toArray(), ...logStoreLogs],
+        logs: [...this._logs.toArray(), ...this._getLogStoreLogs(logStore)],
         errors: this._errors.toArray(),
         networkRequests: this._networkRequests.toArray(),
         performance: performanceInfo,
-        state,
+        state: collectStateInfo(logStore),
         userActions: this._userActions.toArray(),
         terminalLogs: this._terminalLogs.toArray(),
       };
@@ -577,9 +562,8 @@ class DebugLogger {
     }
   }
 
-  private async _getLogStoreLogs(): Promise<LogEntry[]> {
+  private _getLogStoreLogs(store?: DebugLogStore): LogEntry[] {
     try {
-      const store = logStore ?? (await loadLogStore());
       const logs = store?.getLogs() ?? [];
 
       return logs.slice(0, 500).map((log) => ({

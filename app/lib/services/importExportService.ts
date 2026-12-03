@@ -1,8 +1,8 @@
 import { type UIMessage } from 'ai';
 import Cookies from 'js-cookie';
 import { removeSecureCookie, setSecureCookie } from '~/lib/api/secure-cookies';
-import { clearLegacyChatHistory, writeChatBackup } from '~/lib/persistence/chat-backup';
-import { getAllChats, deleteChat } from '~/lib/persistence/chats';
+import { clearLegacyChatHistory } from '~/lib/persistence/chat-backup';
+import { getAllChats, deleteChat, deleteAllChats } from '~/lib/persistence/chats';
 
 interface ExtendedMessage extends UIMessage {
   name?: string;
@@ -343,13 +343,15 @@ export class ImportExportService {
    * Delete all chats from the database
    * @param db The IndexedDB database instance
    */
-  static async deleteAllChats(db: IDBDatabase): Promise<void> {
+  static async deleteAllChats(db: IDBDatabase) {
     if (!db) {
       throw new Error('Database not initialized');
     }
 
-    await writeChatBackup(db, [], { replace: true });
+    const previous = await deleteAllChats(db);
     clearLegacyChatHistory();
+
+    return previous;
   }
 
   // Private helper methods

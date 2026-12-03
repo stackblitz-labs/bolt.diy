@@ -1,4 +1,5 @@
 import { generateId } from 'ai';
+import type { SnapshotRecord } from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -41,10 +42,14 @@ export function readChatBackup(data: unknown) {
 export async function writeChatBackup(
   db: IDBDatabase,
   chats: readonly unknown[],
-  { replace = false, onProgress }: { replace?: boolean; onProgress?: (processed: number) => void } = {},
+  {
+    replace = false,
+    onProgress,
+    snapshots,
+  }: { replace?: boolean; onProgress?: (processed: number) => void; snapshots?: SnapshotRecord[] } = {},
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction('chats', 'readwrite');
+    const transaction = db.transaction(snapshots?.length ? ['chats', 'snapshots'] : 'chats', 'readwrite');
     const store = transaction.objectStore('chats');
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error ?? new Error('Chat backup write was aborted'));
@@ -57,6 +62,14 @@ export async function writeChatBackup(
       for (const [index, chat] of chats.entries()) {
         store.put(chat);
         onProgress?.(index + 1);
+      }
+
+      if (snapshots?.length) {
+        const snapshotStore = transaction.objectStore('snapshots');
+
+        for (const snapshot of snapshots) {
+          snapshotStore.put(snapshot);
+        }
       }
     } catch (error) {
       transaction.abort();

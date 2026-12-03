@@ -8,7 +8,7 @@ import { createChatWithNextId, getArchivedSnapshot, getMessagesById } from './db
 import { getMessageText } from './messageMigration';
 
 const { resetWorkbench, waitForExecutionQueue, setMessages, setSnapshot, mount, setFiles } = vi.hoisted(() => ({
-  resetWorkbench: vi.fn(async (): Promise<void> => undefined),
+  resetWorkbench: vi.fn<(_isCurrent: () => boolean) => Promise<void>>(async () => undefined),
   waitForExecutionQueue: vi.fn(async () => undefined),
   setMessages: vi.fn(async () => undefined),
   setSnapshot: vi.fn(async () => undefined),
@@ -164,6 +164,45 @@ describe('useChatHistory chat switching', () => {
 
     await waitFor(() => expect(resetWorkbench).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(result.current.chatChanged).toBe(true));
+  });
+
+  it('finishes clearing the workbench on home after a chat switch is canceled mid-reset', async () => {
+    const useChatHistory = await importHook();
+    const { rerender, result } = renderHook(() => useChatHistory());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    const pausedReset = Promise.withResolvers<void>();
+
+    const clearFiles = vi.fn();
+
+    const resetIfCurrent = (isCurrent: () => boolean) => {
+      if (isCurrent()) {
+        clearFiles();
+      }
+    };
+
+    resetWorkbench
+      .mockImplementationOnce(async (isCurrent: () => boolean) => {
+        await pausedReset.promise;
+        resetIfCurrent(isCurrent);
+      })
+      .mockImplementationOnce(async (isCurrent: () => boolean) => resetIfCurrent(isCurrent));
+
+    try {
+      routeId = 'chat-b';
+      rerender();
+      await waitFor(() => expect(resetWorkbench).toHaveBeenCalledTimes(2));
+
+      routeId = undefined;
+      rerender();
+    } finally {
+      pausedReset.resolve();
+    }
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(resetWorkbench).toHaveBeenCalledTimes(3);
+    expect(clearFiles).toHaveBeenCalledOnce();
+    expect(result.current.initialMessages).toEqual([]);
   });
 
   it('loads a snapshot by the persisted chat ID when the route uses a URL ID', async () => {

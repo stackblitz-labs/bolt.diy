@@ -2,11 +2,17 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { collectPerformanceInfo } from './debug-environment';
 import { debugLogger } from './debugLogger';
 
-vi.mock('./debug-environment', () => ({
+vi.mock('./debug-environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./debug-environment')>()),
   collectAppInfo: vi.fn().mockResolvedValue({}),
   collectPerformanceInfo: vi.fn().mockReturnValue({}),
-  collectStateInfo: vi.fn().mockReturnValue({}),
   collectSystemInfo: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock('~/lib/stores/logs', () => ({
+  logStore: {
+    getLogs: () => [{ timestamp: 'now', level: 'error', category: 'test', message: 'Project failed to start' }],
+  },
 }));
 
 beforeEach(() => {
@@ -15,6 +21,13 @@ beforeEach(() => {
 });
 
 afterEach(() => debugLogger.disableDebugMode());
+
+it('passes the log store to the alert collector on the first export', async () => {
+  const report = await debugLogger.generateDebugLog();
+
+  expect(report.state.alerts).toEqual([{ type: 'error', title: 'Project failed to start', source: 'test' }]);
+  expect(report.logs).toContainEqual(expect.objectContaining({ message: 'Project failed to start' }));
+});
 
 it('retains the most recent entries and keeps capture running when the buffer shrinks', async () => {
   debugLogger.enableDebugMode();

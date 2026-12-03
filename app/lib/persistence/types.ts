@@ -6,3 +6,8 @@ export interface Snapshot {
   summary?: string;
   preserveMessagesOnRestore?: boolean;
 }
+
+export interface SnapshotRecord {
+  chatId: string | [chatId: string, messageId: string];
+  snapshot: Snapshot;
+}
