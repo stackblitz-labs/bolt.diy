@@ -57,25 +57,28 @@ interface MessageState {
   actionId: number;
 }
 
-function cleanoutMarkdownSyntax(content: string) {
-  const codeBlockRegex = /^\s*```\w*\n([\s\S]*?)\n\s*```\s*$/;
-  const match = content.match(codeBlockRegex);
-
-  // console.log('matching', !!match, content);
-
-  if (match) {
-    return match[1]; // Remove common leading 4-space indent
-  } else {
+function normalizeFileContent(content: string, filePath?: string): string {
+  if (filePath?.toLowerCase().endsWith('.md')) {
     return content;
   }
+
+  const fenced = content.match(/^\s*```\w*\n([\s\S]*?)\n\s*```\s*$/);
+
+  return (fenced?.[1] ?? content).replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 }
 
-function cleanEscapedTags(content: string) {
-  return content.replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+function withoutPartialClosingTag(content: string): string {
+  for (let length = Math.min(content.length, ARTIFACT_ACTION_TAG_CLOSE.length - 1); length > 0; length--) {
+    if (content.endsWith(ARTIFACT_ACTION_TAG_CLOSE.slice(0, length))) {
+      return content.slice(0, -length);
+    }
+  }
+
+  return content;
 }
+
 export class StreamingMessageParser {
   #messages = new Map<string, MessageState>();
-  #artifactCounter = 0;
 
   constructor(private _options: StreamingMessageParserOptions = {}) {}
 
@@ -106,28 +109,7 @@ export class StreamingMessageParser {
         if (actionsBlockEnd !== -1) {
           const actionsBlockContent = input.slice(i + BOLT_QUICK_ACTIONS_OPEN.length, actionsBlockEnd);
 
-          // Find all <bolt-quick-action ...>label</bolt-quick-action> inside
-          const quickActionRegex = /<bolt-quick-action([^>]*)>([\s\S]*?)<\/bolt-quick-action>/g;
-
-          let match;
-
-          const buttons = [];
-
-          while ((match = quickActionRegex.exec(actionsBlockContent)) !== null) {
-            const tagAttrs = match[1];
-            const label = match[2];
-            const type = this.#extractAttribute(tagAttrs, 'type');
-            const message = this.#extractAttribute(tagAttrs, 'message');
-            const path = this.#extractAttribute(tagAttrs, 'path');
-            const href = this.#extractAttribute(tagAttrs, 'href');
-            buttons.push(
-              createQuickActionElement(
-                { type: type || '', message: message || '', path: path || '', href: href || '' },
-                label,
-              ),
-            );
-          }
-          output += createQuickActionGroup(buttons);
+          output += renderQuickActions(actionsBlockContent);
           i = actionsBlockEnd + BOLT_QUICK_ACTIONS_CLOSE.length;
           continue;
         }
@@ -151,16 +133,7 @@ export class StreamingMessageParser {
             let content = currentAction.content.trim();
 
             if ('type' in currentAction && currentAction.type === 'file') {
-              /*
-               * Remove markdown code block syntax if present and file is not markdown.
-               * `filePath` is optional — see the note in the streaming branch below.
-               */
-              if (!currentAction.filePath?.toLowerCase().endsWith('.md')) {
-                content = cleanoutMarkdownSyntax(content);
-                content = cleanEscapedTags(content);
-              }
-
-              content += '\n';
+              content = normalizeFileContent(content, currentAction.filePath) + '\n';
             }
 
             currentAction.content = content;
@@ -185,26 +158,8 @@ export class StreamingMessageParser {
             i = closeIndex + ARTIFACT_ACTION_TAG_CLOSE.length;
           } else {
             if ('type' in currentAction && currentAction.type === 'file') {
-              let content = input.slice(i);
-
-              // Retain a possible split closing tag until the next cumulative input.
-              for (let length = Math.min(content.length, ARTIFACT_ACTION_TAG_CLOSE.length - 1); length > 0; length--) {
-                if (content.endsWith(ARTIFACT_ACTION_TAG_CLOSE.slice(0, length))) {
-                  content = content.slice(0, -length);
-                  break;
-                }
-              }
-
-              /*
-               * `filePath` is optional: a `<boltAction type="file">` emitted without
-               * one only logs a warning (see #parseActionTag) and is still streamed.
-               * Dereferencing it here threw `Cannot read properties of undefined` and
-               * took down the whole React tree via the error boundary.
-               */
-              if (!currentAction.filePath?.toLowerCase().endsWith('.md')) {
-                content = cleanoutMarkdownSyntax(content);
-                content = cleanEscapedTags(content);
-              }
+              // Do not include the incomplete closing tag in the streamed file.
+              const content = normalizeFileContent(withoutPartialClosingTag(input.slice(i)), currentAction.filePath);
 
               this._options.callbacks?.onActionStream?.({
                 artifactId: currentArtifact.id,
@@ -279,10 +234,10 @@ export class StreamingMessageParser {
             if (openTagEnd !== -1) {
               const artifactTag = input.slice(i, openTagEnd + 1);
 
-              const artifactTitle = this.#extractAttribute(artifactTag, 'title') as string;
-              const type = this.#extractAttribute(artifactTag, 'type') as string;
+              const artifactTitle = extractAttribute(artifactTag, 'title') as string;
+              const type = extractAttribute(artifactTag, 'type') as string;
 
-              // const artifactId = this.#extractAttribute(artifactTag, 'id') as string;
+              // const artifactId = extractAttribute(artifactTag, 'id') as string;
               const artifactId = `${messageId}-${state.artifactCounter++}`;
 
               if (!artifactTitle) {
@@ -357,7 +312,7 @@ export class StreamingMessageParser {
   #parseActionTag(input: string, actionOpenIndex: number, actionEndIndex: number) {
     const actionTag = input.slice(actionOpenIndex, actionEndIndex + 1);
 
-    const actionType = this.#extractAttribute(actionTag, 'type') as ActionType;
+    const actionType = extractAttribute(actionTag, 'type') as ActionType;
 
     const actionAttributes = {
       type: actionType,
@@ -365,7 +320,7 @@ export class StreamingMessageParser {
     };
 
     if (actionType === 'supabase') {
-      const operation = this.#extractAttribute(actionTag, 'operation');
+      const operation = extractAttribute(actionTag, 'operation');
 
       if (!operation || !['migration', 'query'].includes(operation)) {
         logger.warn(`Invalid or missing operation for Supabase action: ${operation}`);
@@ -375,7 +330,7 @@ export class StreamingMessageParser {
       (actionAttributes as SupabaseAction).operation = operation as 'migration' | 'query';
 
       if (operation === 'migration') {
-        const filePath = this.#extractAttribute(actionTag, 'filePath');
+        const filePath = extractAttribute(actionTag, 'filePath');
 
         if (!filePath) {
           logger.warn('Migration requires a filePath');
@@ -385,7 +340,7 @@ export class StreamingMessageParser {
         (actionAttributes as SupabaseAction).filePath = filePath;
       }
     } else if (actionType === 'file') {
-      const filePath = this.#extractAttribute(actionTag, 'filePath') as string;
+      const filePath = extractAttribute(actionTag, 'filePath') as string;
 
       if (!filePath) {
         /*
@@ -405,11 +360,11 @@ export class StreamingMessageParser {
 
     return actionAttributes as FileAction | ShellAction;
   }
+}
 
-  #extractAttribute(tag: string, attributeName: string): string | undefined {
-    const match = tag.match(new RegExp(`${attributeName}="([^"]*)"`, 'i'));
-    return match ? match[1] : undefined;
-  }
+function extractAttribute(tag: string, attributeName: string): string | undefined {
+  const match = tag.match(new RegExp(`${attributeName}="([^"]*)"`, 'i'));
+  return match ? match[1] : undefined;
 }
 
 const createArtifactElement: ElementFactory = (props) => {
@@ -437,6 +392,20 @@ function createQuickActionElement(props: Record<string, string>, label: string) 
   return `<button ${elementProps.join(' ')}>${label}</button>`;
 }
 
-function createQuickActionGroup(buttons: string[]) {
-  return `<div class=\"__boltQuickAction__\" data-bolt-quick-action=\"true\">${buttons.join('')}</div>`;
+function renderQuickActions(content: string) {
+  const quickActionRegex = /<bolt-quick-action([^>]*)>([\s\S]*?)<\/bolt-quick-action>/g;
+
+  const buttons = Array.from(content.matchAll(quickActionRegex), ([, attrs, label]) =>
+    createQuickActionElement(
+      {
+        type: extractAttribute(attrs, 'type') || '',
+        message: extractAttribute(attrs, 'message') || '',
+        path: extractAttribute(attrs, 'path') || '',
+        href: extractAttribute(attrs, 'href') || '',
+      },
+      label,
+    ),
+  );
+
+  return '<div class="__boltQuickAction__" data-bolt-quick-action="true">' + buttons.join('') + '</div>';
 }
