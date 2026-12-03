@@ -1,9 +1,14 @@
-import type { FileSystemTree } from '@webcontainer/api';
-import { generateId, type UIMessage } from 'ai';
+import type { UIMessage } from 'ai';
 import { atom } from 'nanostores';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams, type NavigateFunction } from 'react-router';
 import { toast } from 'react-toastify';
+import {
+  buildSnapshotTree,
+  getRestoredProjectCommands,
+  getSnapshotHistoryRange,
+  prepareSnapshotMessages,
+} from './chat-snapshot';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatSaveQueue } from './chatSaveQueue';
 import {
@@ -18,16 +23,16 @@ import {
   setSnapshot,
   type IChatMetadata,
 } from './db';
-import { createMessage, getMessageAnnotations, getMessageText, hasMessageFlag, type AnyPart } from './messageMigration';
+import { getMessageAnnotations, getMessageText, hasMessageFlag } from './messageMigration';
 import type { Snapshot } from './types';
 import type { FileMap } from '~/lib/stores/files';
 import { logStore } from '~/lib/stores/logs'; // Import logStore
 import { workbenchStore } from '~/lib/stores/workbench';
 import { webcontainer } from '~/lib/webcontainer';
 import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
-import type { ContextAnnotation } from '~/types/context';
-import { MODEL_REGEX, PROVIDER_REGEX, WORK_DIR } from '~/utils/constants';
-import { detectProjectCommands, type ProjectCommands } from '~/utils/projectCommands';
+import { MODEL_REGEX, PROVIDER_REGEX } from '~/utils/constants';
+import { downloadBlob } from '~/utils/downloadBlob';
+import type { ProjectCommands } from '~/utils/projectCommands';
 
 export interface ChatHistoryItem {
   id: string;
@@ -225,36 +230,11 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
              * const snapshotStr = localStorage.getItem(`snapshot:${mixedId}`); // Remove localStorage usage
              * const snapshot: Snapshot = snapshotStr ? JSON.parse(snapshotStr) : { chatIndex: 0, files: {} }; // Use snapshot from DB
              */
-            const validSnapshot: Snapshot = snapshot || { chatIndex: '', files: {} }; // Ensure snapshot is not undefined
-            const summary = validSnapshot.summary;
-
+            const validSnapshot: Snapshot = snapshot || { chatIndex: '', files: {} };
             const rewindId = searchParams.get('rewindTo');
+            const range = getSnapshotHistoryRange(storedMessages.messages, validSnapshot, rewindId);
 
-            let startingIdx = -1;
-
-            const endingIdx = rewindId
-              ? storedMessages.messages.findIndex((m) => m.id === rewindId) + 1
-              : storedMessages.messages.length;
-
-            const snapshotIndex = storedMessages.messages.findIndex((m) => m.id === validSnapshot.chatIndex);
-
-            if (snapshotIndex >= 0 && snapshotIndex < endingIdx) {
-              startingIdx = snapshotIndex;
-            }
-
-            if (snapshotIndex > 0 && storedMessages.messages[snapshotIndex].id == rewindId) {
-              startingIdx = -1;
-            }
-
-            let filteredMessages = storedMessages.messages.slice(startingIdx + 1, endingIdx);
-            let archivedMessages: UIMessage[] = [];
-            let restoredProject: ProjectCommands | undefined;
-
-            if (startingIdx >= 0) {
-              archivedMessages = storedMessages.messages.slice(0, startingIdx + 1);
-            }
-
-            if (startingIdx >= 0 && (switchedChat || rewindId)) {
+            if (range.start >= 0 && (switchedChat || rewindId)) {
               await restoreSnapshot(validSnapshot, isCurrentLoad);
 
               if (!isCurrentLoad()) {
@@ -262,105 +242,20 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
               }
             }
 
-            if (startingIdx >= 0 && validSnapshot.preserveMessagesOnRestore) {
-              archivedMessages = [];
-              filteredMessages = storedMessages.messages.slice(0, endingIdx);
-            } else if (startingIdx >= 0) {
-              const restoredAssistantText = 'Bolt restored this chat from a snapshot.';
+            const { visible, archived } = prepareSnapshotMessages(storedMessages.messages, validSnapshot, range);
 
-              const restoredSummary = summary
-                ? [
-                    {
-                      chatId: storedMessages.messages[snapshotIndex].id,
-                      type: 'chatSummary',
-                      summary,
-                    } satisfies ContextAnnotation,
-                  ]
-                : [];
-
-              /*
-               * Both shapes written. `annotations` still carries the v4 sentinels
-               * and the summary because the v4 readers have not moved yet;
-               * metadata.flags and the data-chatSummary part are what v5 reads.
-               */
-              const restoredParts: AnyPart[] = [
-                { type: 'text', text: restoredAssistantText },
-                ...(summary
-                  ? [
-                      {
-                        type: 'data-chatSummary',
-                        data: {
-                          chatId: storedMessages.messages[snapshotIndex].id,
-                          summary,
-                        },
-                      },
-                    ]
-                  : []),
-              ];
-
-              filteredMessages = [
-                createMessage({
-                  id: generateId(),
-                  role: 'user',
-                  text: `Restore project from snapshot`,
-                  flags: ['no-store', 'hidden'],
-                }) as UIMessage,
-                {
-                  ...(createMessage({
-                    id: storedMessages.messages[snapshotIndex].id,
-                    role: 'assistant',
-                    text: restoredAssistantText,
-                    flags: ['no-store'],
-                  }) as UIMessage),
-
-                  /*
-                   * v5 removed UIMessage.annotations, so the summary now travels
-                   * as a data-chatSummary part (above) and the 'no-store' flag
-                   * as metadata.flags (set by createMessage). The legacy
-                   * `annotations` mirror is preserved so a downgrade still
-                   * works, which is why this object literal is cast.
-                   */
-                  parts: restoredParts as unknown as UIMessage['parts'],
-                  annotations: ['no-store', ...restoredSummary],
-                } as unknown as UIMessage,
-
-                ...filteredMessages,
-              ];
-            }
-
-            if (startingIdx >= 0 && switchedChat) {
-              // Existing import setup actions are already handled by the message parser.
-              const hasSetupActions = filteredMessages.some(
-                (message) =>
-                  message.role === 'assistant' &&
-                  /<boltAction\b[^>]*\btype\s*=\s*["']start["']/.test(getMessageText(message)),
-              );
-
-              if (!hasSetupActions) {
-                const files = Object.entries(validSnapshot.files).flatMap(([path, file]) => {
-                  const relativePath = path.startsWith(`${WORK_DIR}/`) ? path.slice(WORK_DIR.length + 1) : path;
-                  return file?.type === 'file' && !relativePath.split('/').includes('node_modules')
-                    ? [{ path: relativePath, content: file.content }]
-                    : [];
-                });
-
-                const commands = await detectProjectCommands(files);
-
-                if (commands.setupCommand || commands.startCommand) {
-                  restoredProject = commands;
-                }
-              }
-            }
+            const restoredProject =
+              range.start >= 0 && switchedChat ? await getRestoredProjectCommands(validSnapshot, visible) : undefined;
 
             if (!isCurrentLoad()) {
               return;
             }
 
             loadedChatIdRef.current = storedMessages.id;
-            setArchivedMessages(archivedMessages);
+            setArchivedMessages(archived);
             setChatChanged(switchedChat);
             setRestoredProject(restoredProject);
-            setInitialMessages(filteredMessages);
+            setInitialMessages(visible);
 
             chatUrlIdRef.current = storedMessages.urlId;
             description.set(getChatHistoryTitle(storedMessages));
@@ -503,53 +398,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
         return;
       }
 
-      const tree: FileSystemTree = Object.create(null);
-      const restoredFiles: FileMap = {};
-      const workdirPrefix = container.workdir + '/';
-
-      for (const [filePath, value] of entries) {
-        if (!value) {
-          continue;
-        }
-
-        const relativePath = filePath.startsWith(workdirPrefix) ? filePath.slice(workdirPrefix.length) : filePath;
-        const segments = relativePath.split('/').filter((segment) => segment && segment !== '.');
-        const name = segments.pop();
-
-        if (!name) {
-          continue;
-        }
-
-        if (name === '..' || segments.includes('..')) {
-          throw new Error('Invalid snapshot path: ' + filePath);
-        }
-
-        let directory = tree;
-
-        for (const segment of segments) {
-          const entry = (directory[segment] ??= { directory: Object.create(null) });
-
-          if (!('directory' in entry)) {
-            throw new Error('Invalid snapshot directory: ' + filePath);
-          }
-
-          directory = entry.directory;
-        }
-
-        if (value.type === 'folder') {
-          directory[name] ??= { directory: Object.create(null) };
-        } else {
-          directory[name] = {
-            file: {
-              contents: value.isBinary
-                ? Uint8Array.from(atob(value.content), (character) => character.charCodeAt(0))
-                : value.content,
-            },
-          };
-        }
-
-        restoredFiles[workdirPrefix + [...segments, name].join('/')] = value;
-      }
+      const { tree, restoredFiles } = buildSnapshotTree(entries, container.workdir);
 
       // A single mount avoids one filesystem round trip per entry.
       markWorkspaceUsed(container);
@@ -795,14 +644,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       };
 
       const blob = new Blob([JSON.stringify(chatData, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `chat-${new Date().toISOString()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `chat-${new Date().toISOString()}.json`);
     },
   };
 }

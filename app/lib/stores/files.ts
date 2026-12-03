@@ -7,8 +7,8 @@
 // eslint-disable-next-line unicorn/prefer-node-protocol
 import { Buffer } from 'buffer';
 import type { PathWatcherEvent, WebContainer } from '@webcontainer/api';
-import { getEncoding } from 'istextorbinary';
 import { map, type MapStore } from 'nanostores';
+import { applyFileWatchEvents } from './file-watch-events';
 import {
   addLockedFile,
   removeLockedFile,
@@ -32,8 +32,6 @@ import { path } from '~/utils/path';
 import { unreachable } from '~/utils/unreachable';
 
 const logger = createScopedLogger('FilesStore');
-
-const utf8TextDecoder = new TextDecoder('utf8', { fatal: true });
 
 export interface File {
   type: 'file';
@@ -778,96 +776,10 @@ export class FilesStore {
   }
 
   #processEventBuffer(events: Array<[events: PathWatcherEvent[]]>) {
-    const currentFiles = this.files.get();
-
-    let nextFiles: FileMap | undefined;
-
-    const update = (path: string, value?: Dirent) => {
-      nextFiles ??= { ...currentFiles };
-
-      if (value === undefined) {
-        delete nextFiles[path];
-      } else {
-        nextFiles[path] = value;
-      }
-    };
-
-    for (const { type, path, buffer } of events.flat(2)) {
-      // remove any trailing slashes
-      const sanitizedPath = path.replace(/\/+$/g, '');
-      const files = nextFiles ?? currentFiles;
-      const previous = files[sanitizedPath];
-
-      switch (type) {
-        case 'add_dir': {
-          if (previous?.type !== 'folder') {
-            update(sanitizedPath, { type: 'folder' });
-          }
-
-          break;
-        }
-        case 'remove_dir': {
-          const prefix = sanitizedPath + '/';
-
-          for (const direntPath of Object.keys(files)) {
-            if (direntPath === sanitizedPath || direntPath.startsWith(prefix)) {
-              update(direntPath);
-            }
-          }
-
-          break;
-        }
-        case 'add_file':
-        case 'change': {
-          /**
-           * @note This check is purely for the editor. The way we detect this is not
-           * bullet-proof and it's a best guess so there might be false-positives.
-           * The reason we do this is because we don't want to display binary files
-           * in the editor nor allow to edit them.
-           */
-          const isBinary = isBinaryFile(buffer);
-          const content = isBinary ? '' : this.#decodeFileContent(buffer);
-
-          if (previous?.type !== 'file' || previous.content !== content || previous.isBinary !== isBinary) {
-            update(sanitizedPath, {
-              ...previous,
-              type: 'file',
-              content,
-              isBinary,
-            });
-          }
-
-          break;
-        }
-        case 'remove_file': {
-          if (sanitizedPath in files) {
-            update(sanitizedPath);
-          }
-
-          break;
-        }
-        case 'update_directory': {
-          // we don't care about these events
-          break;
-        }
-      }
-    }
+    const nextFiles = applyFileWatchEvents(this.files.get(), events.flat(2));
 
     if (nextFiles) {
       this.files.set(nextFiles);
-    }
-  }
-
-  #decodeFileContent(buffer?: Uint8Array) {
-    if (!buffer || buffer.byteLength === 0) {
-      return '';
-    }
-
-    try {
-      return utf8TextDecoder.decode(buffer);
-    } catch (error) {
-      console.log(error);
-      return '';
     }
   }
 
@@ -1031,22 +943,4 @@ export class FilesStore {
       logger.error('Failed to persist deleted paths to localStorage', error);
     }
   }
-}
-
-function isBinaryFile(buffer: Uint8Array | undefined) {
-  if (buffer === undefined) {
-    return false;
-  }
-
-  return getEncoding(convertToBuffer(buffer), { chunkLength: 100 }) === 'binary';
-}
-
-/**
- * Converts a `Uint8Array` into a Node.js `Buffer` by copying the prototype.
- * The goal is to  avoid expensive copies. It does create a new typed array
- * but that's generally cheap as long as it uses the same underlying
- * array buffer.
- */
-function convertToBuffer(view: Uint8Array): Buffer {
-  return Buffer.from(view.buffer, view.byteOffset, view.byteLength);
 }

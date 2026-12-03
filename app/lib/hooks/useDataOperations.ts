@@ -3,7 +3,9 @@ import { useState, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import { setSecureCookie } from '~/lib/api/secure-cookies';
 import { useIndexedDB } from '~/lib/hooks/useIndexedDB';
+import { getAllChatRecords, getSelectedChatRecords } from '~/lib/persistence/db';
 import { ImportExportService } from '~/lib/services/importExportService';
+import { downloadBlob } from '~/utils/downloadBlob';
 
 interface UseDataOperationsProps {
   /**
@@ -103,14 +105,7 @@ export function useDataOperations({
       // Step 3: Download file
       showProgress('Downloading file', 75);
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'bolt-settings.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, 'bolt-settings.json');
 
       // Step 4: Complete
       showProgress('Completing export', 100);
@@ -198,14 +193,7 @@ export function useDataOperations({
         // Step 4: Download file
         showProgress('Downloading file', 80);
 
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `bolt-settings-${categoryIds.join('-')}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `bolt-settings-${categoryIds.join('-')}.json`);
 
         // Step 5: Complete
         showProgress('Completing export', 100);
@@ -242,228 +230,54 @@ export function useDataOperations({
     [showProgress],
   );
 
-  /**
-   * Export all chats to a JSON file
-   */
-  const handleExportAllChats = useCallback(async () => {
-    if (!db) {
-      toast.error('Database not available', {
-        position: 'bottom-right',
-        autoClose: 3000,
-      });
-      return;
-    }
-
-    console.log('Export: Using database', {
-      name: db.name,
-      version: db.version,
-      objectStoreNames: Array.from(db.objectStoreNames),
-    });
-
-    setIsExporting(true);
-    setProgressPercent(0);
-
-    // Dismiss any existing toast first
-    toast.dismiss('progress-toast');
-
-    toast.loading('Preparing chats export...', {
-      position: 'bottom-right',
-      autoClose: 3000,
-      toastId: 'progress-toast',
-    });
-
-    try {
-      // Step 1: Export chats
-      showProgress('Retrieving chats from database', 25);
-
-      console.log('Database details:', {
-        name: db.name,
-        version: db.version,
-        objectStoreNames: Array.from(db.objectStoreNames),
-      });
-
-      // Direct database query approach for more reliable access
-      const directChats = await new Promise<any[]>((resolve, reject) => {
-        try {
-          console.log(`Creating transaction on '${db.name}' database, objectStore 'chats'`);
-
-          const transaction = db.transaction(['chats'], 'readonly');
-          const store = transaction.objectStore('chats');
-          const request = store.getAll();
-
-          request.onsuccess = () => {
-            console.log(`Found ${request.result ? request.result.length : 0} chats directly from database`);
-            resolve(request.result || []);
-          };
-
-          request.onerror = () => {
-            console.error('Error querying chats store:', request.error);
-            reject(request.error);
-          };
-        } catch (err) {
-          console.error('Error creating transaction:', err);
-          reject(err);
-        }
-      });
-
-      // Export data with direct chats
-      const exportData = {
-        chats: directChats,
-        exportDate: new Date().toISOString(),
-      };
-
-      console.log(`Preparing to export ${exportData.chats.length} chats`);
-
-      // Step 2: Create blob
-      showProgress('Creating file', 50);
-
-      const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-        type: 'application/json',
-      });
-
-      // Step 3: Download file
-      showProgress('Downloading file', 75);
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'bolt-chats.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      // Step 4: Complete
-      showProgress('Completing export', 100);
-
-      // Dismiss progress toast before showing success toast
-      toast.dismiss('progress-toast');
-
-      toast.success(`${exportData.chats.length} chats exported successfully`, {
-        position: 'bottom-right',
-        autoClose: 3000,
-      });
-
-      // Save operation for potential undo
-      setLastOperation({ type: 'export-chats', data: exportData });
-    } catch (error) {
-      console.error('Error exporting chats:', error);
-
-      // Dismiss progress toast before showing error toast
-      toast.dismiss('progress-toast');
-
-      toast.error(`Failed to export chats: ${error instanceof Error ? error.message : 'Unknown error'}`, {
-        position: 'bottom-right',
-        autoClose: 3000,
-      });
-    } finally {
-      setIsExporting(false);
-      setProgressPercent(0);
-      setProgressMessage('');
-    }
-  }, [db, showProgress]);
-
-  /**
-   * Export selected chats to a JSON file
-   * @param chatIds Array of chat IDs to export
-   */
-  const handleExportSelectedChats = useCallback(
-    async (chatIds: string[]) => {
+  const exportChats = useCallback(
+    async (chatIds?: string[]) => {
       if (!db) {
-        toast.error('Database not available', {
-          position: 'bottom-right',
-          autoClose: 3000,
-        });
+        toast.error('Database not available', { position: 'bottom-right', autoClose: 3000 });
         return;
       }
 
-      if (!chatIds || chatIds.length === 0) {
-        toast.error('No chats selected', {
-          position: 'bottom-right',
-          autoClose: 3000,
-        });
+      if (chatIds?.length === 0) {
+        toast.error('No chats selected', { position: 'bottom-right', autoClose: 3000 });
         return;
       }
 
       setIsExporting(true);
       setProgressPercent(0);
-
-      // Dismiss any existing toast first
       toast.dismiss('progress-toast');
-
-      toast.loading(`Preparing export of ${chatIds.length} chats...`, {
+      toast.loading(chatIds ? `Preparing export of ${chatIds.length} chats...` : 'Preparing chats export...', {
         position: 'bottom-right',
         autoClose: 3000,
         toastId: 'progress-toast',
       });
 
       try {
-        // Step 1: Get chats from database
         showProgress('Retrieving chats from database', 25);
 
-        const transaction = db.transaction(['chats'], 'readonly');
-        const store = transaction.objectStore('chats');
+        // Keep stored messages and metadata intact, including older message shapes.
+        const chats = chatIds ? await getSelectedChatRecords(db, chatIds) : await getAllChatRecords(db);
+        const exportData = { chats, exportDate: new Date().toISOString() };
 
-        // Create an array to store the promises for getting each chat
-        const chatPromises = chatIds.map((chatId) => {
-          return new Promise<any>((resolve, reject) => {
-            const request = store.get(chatId);
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-          });
-        });
-
-        // Wait for all promises to resolve
-        const chats = await Promise.all(chatPromises);
-        const filteredChats = chats.filter(Boolean); // Remove any null/undefined results
-
-        console.log(`Retrieved ${filteredChats.length} chats for export`);
-
-        // Create export data
-        const exportData = {
-          chats: filteredChats,
-          exportDate: new Date().toISOString(),
-        };
-
-        // Step 2: Create blob
         showProgress('Creating file', 50);
 
-        const blob = new Blob([JSON.stringify(exportData, null, 2)], {
-          type: 'application/json',
-        });
+        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
 
-        // Step 3: Download file
         showProgress('Downloading file', 75);
+        downloadBlob(blob, chatIds ? 'bolt-selected-chats.json' : 'bolt-chats.json');
 
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'bolt-selected-chats.json';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-
-        // Step 4: Complete
         showProgress('Completing export', 100);
-
-        // Dismiss progress toast before showing success toast
         toast.dismiss('progress-toast');
-
-        toast.success(`${filteredChats.length} chats exported successfully`, {
-          position: 'bottom-right',
-          autoClose: 3000,
-        });
-
-        // Save operation for potential undo
-        setLastOperation({ type: 'export-selected-chats', data: { chatIds, chats: filteredChats } });
+        toast.success(`${chats.length} chats exported successfully`, { position: 'bottom-right', autoClose: 3000 });
+        setLastOperation(
+          chatIds
+            ? { type: 'export-selected-chats', data: { chatIds, chats } }
+            : { type: 'export-chats', data: exportData },
+        );
       } catch (error) {
-        console.error('Error exporting selected chats:', error);
-
-        // Dismiss progress toast before showing error toast
+        const selection = chatIds ? 'selected chats' : 'chats';
+        console.error(`Error exporting ${selection}:`, error);
         toast.dismiss('progress-toast');
-
-        toast.error(`Failed to export selected chats: ${error instanceof Error ? error.message : 'Unknown error'}`, {
+        toast.error(`Failed to export ${selection}: ${error instanceof Error ? error.message : 'Unknown error'}`, {
           position: 'bottom-right',
           autoClose: 3000,
         });
@@ -475,6 +289,9 @@ export function useDataOperations({
     },
     [db, showProgress],
   );
+
+  const handleExportAllChats = useCallback(() => exportChats(), [exportChats]);
+  const handleExportSelectedChats = useCallback((chatIds: string[]) => exportChats(chatIds || []), [exportChats]);
 
   /**
    * Import settings from a JSON file
@@ -947,14 +764,7 @@ export function useDataOperations({
         type: 'application/json',
       });
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'bolt-api-keys-template.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, 'bolt-api-keys-template.json');
 
       // Step 3: Complete
       showProgress('Completing download', 100);
@@ -1022,14 +832,7 @@ export function useDataOperations({
       // Step 3: Download file
       showProgress('Downloading file', 75);
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'bolt-api-keys.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, 'bolt-api-keys.json');
 
       // Step 4: Complete
       showProgress('Completing export', 100);

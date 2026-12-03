@@ -1,10 +1,8 @@
 import { generateText, type UIMessage } from 'ai';
-import { extractCurrentContext, extractPropertiesFromMessage, simplifyBoltActions } from './utils';
-import { LLMManager } from '~/lib/modules/llm/manager';
-import { DEFAULT_PROVIDER_NAME } from '~/lib/modules/llm/provider-metadata';
-import { createMessage, getFirstTextPart, getMessageText } from '~/lib/persistence/messageMigration';
+import { prepareContextMessages, resolveContextProvider } from './context-messages';
+import { extractCurrentContext } from './utils';
+import { getFirstTextPart } from '~/lib/persistence/messageMigration';
 import type { IProviderSetting } from '~/types/model';
-import { DEFAULT_MODEL } from '~/utils/constants';
 import { createScopedLogger } from '~/utils/logger';
 
 const logger = createScopedLogger('create-summary');
@@ -20,62 +18,14 @@ export async function createSummary(props: {
 }) {
   const { messages, env: serverEnv, apiKeys, providerSettings, onFinish } = props;
 
-  let currentModel = DEFAULT_MODEL;
-  let currentProvider = DEFAULT_PROVIDER_NAME;
+  const { processedMessages, currentModel, currentProvider } = prepareContextMessages(messages);
 
-  const processedMessages = messages.map((message) => {
-    if (message.role === 'user') {
-      const { model, provider } = extractPropertiesFromMessage(message);
-      currentModel = model;
-      currentProvider = provider;
-
-      return message;
-    } else if (message.role == 'assistant') {
-      /*
-       * Rebuilt through createMessage so the text lands in both `content` and
-       * `parts`. convertToModelMessages reads only `parts` and throws on
-       * `message.parts.some(...)` when it is undefined, so an assistant
-       * message left without parts is a hard TypeError, not a soft degradation.
-       */
-      let text = simplifyBoltActions(getMessageText(message));
-      text = text.replace(/<think>.*?<\/think>/s, '');
-
-      return createMessage({ id: message.id, role: 'assistant', text }) as UIMessage;
-    }
-
-    return message;
-  });
-
-  const llmManager = LLMManager.getInstance();
-  const provider = llmManager.getProvider(currentProvider) ?? llmManager.getDefaultProvider();
-  const staticModels = llmManager.getStaticModelListFromProvider(provider);
-
-  let modelDetails = staticModels.find((m) => m.name === currentModel);
-
-  if (!modelDetails) {
-    const modelsList = [
-      ...(provider.staticModels || []),
-      ...(await llmManager.getModelListFromProvider(provider, {
-        apiKeys,
-        providerSettings,
-        serverEnv: serverEnv as any,
-      })),
-    ];
-
-    if (!modelsList.length) {
-      throw new Error(`No models found for provider ${provider.name}`);
-    }
-
-    modelDetails = modelsList.find((m) => m.name === currentModel);
-
-    if (!modelDetails) {
-      // Fallback to first model
-      logger.warn(
-        `MODEL [${currentModel}] not found in provider [${provider.name}]. Falling back to first model. ${modelsList[0].name}`,
-      );
-      modelDetails = modelsList[0];
-    }
-  }
+  const provider = await resolveContextProvider(
+    currentProvider,
+    currentModel,
+    { apiKeys, providerSettings, serverEnv },
+    logger,
+  );
 
   let slicedMessages = processedMessages;
 
