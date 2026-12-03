@@ -83,42 +83,42 @@ const CONNECTORS: Connector[] = [
   {
     id: 'github',
     name: 'GitHub',
-    description: 'Connect your GitHub account for repository management and version control',
+    description: 'Browse GitHub repositories and their issues.',
     icon: <GitHubIcon />,
     category: 'source-control',
   },
   {
     id: 'gitlab',
     name: 'GitLab',
-    description: 'Integrate with GitLab for code hosting and CI/CD pipelines',
+    description: 'Browse GitLab projects and their merge requests.',
     icon: <GitLabIcon />,
     category: 'source-control',
   },
   {
     id: 'vercel',
     name: 'Vercel',
-    description: 'Deploy and manage your projects on Vercel platform',
+    description: 'Deploy projects to Vercel.',
     icon: <VercelIcon />,
     category: 'deployment',
   },
   {
     id: 'netlify',
     name: 'Netlify',
-    description: 'Deploy and manage your sites on Netlify',
+    description: 'Deploy sites to Netlify.',
     icon: <NetlifyIcon />,
     category: 'deployment',
   },
   {
     id: 'supabase',
     name: 'Supabase',
-    description: 'Connect to Supabase for database, auth, and storage',
+    description: 'Access your Supabase projects.',
     icon: <SupabaseIcon />,
     category: 'database',
   },
   {
     id: 'browser-use-cloud',
     name: 'Browser Use Cloud',
-    description: 'Run hosted browser tasks and inspect websites from your chat',
+    description: 'Run browser tasks from chat.',
     icon: <div className="i-ph:globe-hemisphere-west w-5 h-5" />,
     category: 'browser-automation',
   },
@@ -170,7 +170,7 @@ export default function ConnectorsTab() {
     try {
       await activateConnector(getActivationId(connector));
       setConnectorEnabled(settingsId, true);
-      toast.success(`${connector.name} is on. You can configure it here or open its configure page.`);
+      toast.success(`${connector.name} is on.`);
     } catch (error) {
       setCredentialConnector(connector);
       setApiKey('');
@@ -191,7 +191,7 @@ export default function ConnectorsTab() {
     try {
       await activateConnector(getActivationId(credentialConnector), apiKey);
       setConnectorEnabled(getSettingsId(credentialConnector), true);
-      toast.success(`${credentialConnector.name} is on. You can now configure it on its connector page.`);
+      toast.success(`${credentialConnector.name} is on.`);
       setCredentialConnector(null);
       setApiKey('');
     } catch (error) {
@@ -276,7 +276,7 @@ export default function ConnectorsTab() {
           <h2 className="text-lg font-medium text-bolt-elements-textPrimary">Connectors</h2>
         </div>
         <p className="text-sm text-bolt-elements-textSecondary">
-          Connect and manage your development tools and services in one place
+          Turn connectors on or off and update their credentials.
         </p>
       </motion.div>
 
@@ -362,7 +362,7 @@ export default function ConnectorsTab() {
                         onClick={() => setSelectedConnector(connector.id)}
                         className="flex items-center gap-2 rounded-md border border-bolt-elements-borderColor bg-bolt-elements-background-depth-3 px-3 py-1.5 text-sm font-medium text-bolt-elements-textSecondary transition-colors hover:border-bolt-elements-borderColorActive hover:bg-bolt-elements-background-depth-1 hover:text-bolt-elements-textPrimary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/50"
                       >
-                        Configure <span aria-hidden="true">→</span>
+                        Configure
                       </button>
                     </div>
                   </motion.div>
@@ -375,13 +375,15 @@ export default function ConnectorsTab() {
 
       <DialogRoot open={!!credentialConnector} onOpenChange={(open) => !open && closeCredentialDialog()}>
         {credentialConnector && (
-          <Dialog className="max-w-[min(520px,calc(100vw-2rem))] p-6" showCloseButton onClose={closeCredentialDialog}>
+          <Dialog className="max-w-[min(520px,calc(100vw-2rem))] p-6">
             <DialogTitle>Enable {credentialConnector.name}</DialogTitle>
             <DialogDescription>
-              Enter a valid API key to turn this connector on. If validation fails, it stays off. After it is enabled,
-              use the Configure page for its remaining settings.
+              Enter the API key to turn on this connector. Use Configure to change its other settings.
             </DialogDescription>
-            <label className="mt-5 block text-sm font-medium" htmlFor="connector-api-key">
+            <label
+              className="mt-5 block text-sm font-medium text-bolt-elements-textPrimary"
+              htmlFor="connector-api-key"
+            >
               {credentialConnector.name} API key
             </label>
             <input

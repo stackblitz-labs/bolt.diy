@@ -140,7 +140,7 @@ export default function SettingsTab() {
             <CardContent className="flex items-center gap-3 !p-4">
               <div className="i-ph-chats-duotone h-6 w-6 shrink-0 text-indigo-500 dark:text-indigo-400" />
               <div>
-                <p className="text-sm text-bolt-elements-textSecondary">Total Chats</p>
+                <p className="text-sm text-bolt-elements-textSecondary">Total chats</p>
                 <p className="text-2xl font-semibold text-bolt-elements-textPrimary">{chatStats.totalChats}</p>
               </div>
             </CardContent>
@@ -149,7 +149,7 @@ export default function SettingsTab() {
             <CardContent className="flex items-center gap-3 !p-4">
               <div className="i-ph-chat-text-duotone h-6 w-6 shrink-0 text-pink-500 dark:text-pink-400" />
               <div>
-                <p className="text-sm text-bolt-elements-textSecondary">Total Messages</p>
+                <p className="text-sm text-bolt-elements-textSecondary">Total messages</p>
                 <p className="text-2xl font-semibold text-bolt-elements-textPrimary">{chatStats.totalMessages}</p>
               </div>
             </CardContent>
@@ -158,7 +158,7 @@ export default function SettingsTab() {
             <CardContent className="flex items-center gap-3 !p-4">
               <div className="i-ph-chart-bar-duotone h-6 w-6 shrink-0 text-green-500 dark:text-green-400" />
               <div>
-                <p className="text-sm text-bolt-elements-textSecondary">Avg. Messages / Chat</p>
+                <p className="text-sm text-bolt-elements-textSecondary">Average messages per chat</p>
                 <p className="text-2xl font-semibold text-bolt-elements-textPrimary">
                   {chatStats.averageMessagesPerChat.toFixed(1)}
                 </p>
@@ -327,9 +327,7 @@ export default function SettingsTab() {
           <h2 id="appearance-heading" className="text-sm font-medium text-bolt-elements-textPrimary">
             Appearance
           </h2>
-          <p className="mt-1 text-xs text-bolt-elements-textSecondary">
-            Choose a light or dark color palette. Your choice is saved on this device.
-          </p>
+          <p className="mt-1 text-xs text-bolt-elements-textSecondary">Bolt saves your theme in this browser.</p>
         </div>
         {(['light', 'dark'] as const).map((mode) => (
           <div key={mode} className="mb-4 last:mb-0">
@@ -383,9 +381,6 @@ export default function SettingsTab() {
           <h2 id="interface-heading" className="text-sm font-medium text-bolt-elements-textPrimary">
             Interface
           </h2>
-          <span className="rounded-full bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-purple-500">
-            NEW
-          </span>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="rounded-lg bg-bolt-elements-background-depth-2 p-3">
@@ -412,7 +407,6 @@ export default function SettingsTab() {
           <div className="flex items-center justify-between rounded-lg bg-bolt-elements-background-depth-2 p-3">
             <div>
               <div className="text-xs font-medium text-bolt-elements-textPrimary">Corner radius</div>
-              <div className="text-[11px] text-bolt-elements-textSecondary">Sharp, soft or round</div>
             </div>
             <div
               className="flex rounded-md bg-bolt-elements-background-depth-1 p-0.5"
@@ -435,7 +429,7 @@ export default function SettingsTab() {
           {(
             [
               ['compactMode', 'Compact mode', 'Tighter spacing in lists'],
-              ['animatedTransitions', 'Animated transitions', 'Smooth theme switching'],
+              ['animatedTransitions', 'Animated transitions', 'Animate theme changes'],
             ] as const
           ).map(([key, title, description]) => (
             <div

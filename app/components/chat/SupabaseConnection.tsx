@@ -131,7 +131,7 @@ export function SupabaseConnection() {
                 </DialogTitle>
 
                 <div>
-                  <label className="block text-sm text-bolt-elements-textSecondary mb-2">Access Token</label>
+                  <label className="mb-2 block text-sm font-medium text-bolt-elements-textPrimary">Access Token</label>
                   <input
                     type="password"
                     value={supabaseConn.token}

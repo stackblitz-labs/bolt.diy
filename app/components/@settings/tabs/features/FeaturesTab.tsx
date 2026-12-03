@@ -15,7 +15,6 @@ interface FeatureToggle {
   enabled: boolean;
   beta?: boolean;
   experimental?: boolean;
-  tooltip?: string;
 }
 
 const FeatureCard = memo(
@@ -61,7 +60,6 @@ const FeatureCard = memo(
           <Switch checked={feature.enabled} onCheckedChange={(checked) => onToggle(feature.id, checked)} />
         </div>
         <p className="mt-2 text-sm text-bolt-elements-textSecondary">{feature.description}</p>
-        {feature.tooltip && <p className="mt-1 text-xs text-bolt-elements-textTertiary">{feature.tooltip}</p>}
       </div>
     </motion.div>
   ),
@@ -78,7 +76,7 @@ const FeatureSection = memo(
     title: string;
     features: FeatureToggle[];
     icon: string;
-    description: string;
+    description?: string;
     onToggleFeature: (id: string, enabled: boolean) => void;
   }) => (
     <motion.div
@@ -92,7 +90,7 @@ const FeatureSection = memo(
         <div className={classNames(icon, 'text-xl text-purple-500')} />
         <div>
           <h3 className="text-lg font-medium text-bolt-elements-textPrimary">{title}</h3>
-          <p className="text-sm text-bolt-elements-textSecondary">{description}</p>
+          {description && <p className="text-sm text-bolt-elements-textSecondary">{description}</p>}
         </div>
       </div>
 
@@ -181,35 +179,31 @@ export default function FeaturesTab() {
     stable: [
       {
         id: 'latestBranch',
-        title: 'Main Branch Updates',
-        description: 'Get the latest updates from the main branch',
+        title: 'Main branch updates',
+        description: 'Get updates from the main development branch.',
         icon: 'i-ph:git-branch',
         enabled: isLatestBranch,
-        tooltip: 'Enabled by default to receive updates from the main development branch',
       },
       {
         id: 'autoSelectTemplate',
-        title: 'Auto Select Template',
-        description: 'Automatically select starter template',
+        title: 'Automatic template selection',
+        description: 'Let Bolt pick a starter template when you create an app.',
         icon: 'i-ph:selection',
         enabled: autoSelectTemplate,
-        tooltip: 'Enabled by default to automatically select the most appropriate starter template',
       },
       {
         id: 'contextOptimization',
-        title: 'Context Optimization',
-        description: 'Optimize context for better responses',
+        title: 'Context optimization',
+        description: 'Summarize chat history and select relevant files before sending a request.',
         icon: 'i-ph:brain',
         enabled: contextOptimizationEnabled,
-        tooltip: 'Enabled by default for improved AI responses',
       },
       {
         id: 'eventLogs',
-        title: 'Event Logging',
-        description: 'Enable detailed event logging and history',
+        title: 'Event logging',
+        description: 'Record system events and user actions.',
         icon: 'i-ph:list-bullets',
         enabled: eventLogs,
-        tooltip: 'Enabled by default to record detailed logs of system events and user actions',
       },
     ],
     beta: [],
@@ -218,19 +212,18 @@ export default function FeaturesTab() {
   return (
     <div className="flex flex-col gap-8">
       <FeatureSection
-        title="Core Features"
+        title="Core features"
         features={features.stable}
         icon="i-ph:check-circle"
-        description="Essential features that are enabled by default for optimal performance"
         onToggleFeature={handleToggleFeature}
       />
 
       {features.beta.length > 0 && (
         <FeatureSection
-          title="Beta Features"
+          title="Beta features"
           features={features.beta}
           icon="i-ph:test-tube"
-          description="New features that are ready for testing but may have some rough edges"
+          description="These features may have bugs."
           onToggleFeature={handleToggleFeature}
         />
       )}
@@ -261,10 +254,10 @@ export default function FeaturesTab() {
           </div>
           <div className="flex-1">
             <h4 className="text-sm font-medium text-bolt-elements-textPrimary group-hover:text-purple-500 transition-colors">
-              Prompt Library
+              Prompt library
             </h4>
             <p className="text-xs text-bolt-elements-textSecondary mt-0.5">
-              Choose a prompt from the library to use as the system prompt
+              Choose the system prompt Bolt sends with your requests.
             </p>
           </div>
           <select

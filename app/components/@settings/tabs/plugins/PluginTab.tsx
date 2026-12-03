@@ -325,10 +325,9 @@ export default function PluginTab() {
         <>
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-purple-400">Extensions</p>
-              <h2 className="mt-1 text-2xl font-semibold text-bolt-elements-textPrimary">Plugin Marketplace</h2>
+              <h2 className="mt-1 text-2xl font-semibold text-bolt-elements-textPrimary">Plugin marketplace</h2>
               <p className="mt-1 max-w-2xl text-sm text-bolt-elements-textSecondary">
-                Discover and manage reviewed plugins from the Bolt marketplace.
+                Install a reviewed plugin or update one you already use.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -339,10 +338,10 @@ export default function PluginTab() {
                 className={buttonClass}
               >
                 {loadingCatalog ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}{' '}
-                Check for Updates
+                Check for updates
               </button>
               <button type="button" onClick={() => importInput.current?.click()} className={buttonClass}>
-                <Upload className="h-4 w-4" /> Install Plugin
+                <Upload className="h-4 w-4" /> Install plugin
               </button>
               <button
                 type="button"

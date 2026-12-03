@@ -73,7 +73,7 @@ export function GitHubAuthDialog({ isOpen, onClose, onSuccess }: GitHubAuthDialo
 
               <form onSubmit={handleConnect} className="space-y-4">
                 <div>
-                  <label className="block text-sm text-bolt-elements-textSecondary mb-2">Token Type</label>
+                  <label className="mb-2 block text-sm font-medium text-bolt-elements-textPrimary">Token Type</label>
                   <select
                     value={tokenType}
                     onChange={(e) => setTokenType(e.target.value as 'classic' | 'fine-grained')}
@@ -93,7 +93,7 @@ export function GitHubAuthDialog({ isOpen, onClose, onSuccess }: GitHubAuthDialo
                 </div>
 
                 <div>
-                  <label className="block text-sm text-bolt-elements-textSecondary mb-2">
+                  <label className="mb-2 block text-sm font-medium text-bolt-elements-textPrimary">
                     {tokenType === 'classic' ? 'Personal Access Token' : 'Fine-grained Token'}
                   </label>
                   <input

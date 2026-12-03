@@ -78,9 +78,7 @@ export function GitLabAuthDialog({ isOpen, onClose }: GitLabAuthDialogProps) {
 
               <form onSubmit={handleConnect} className="space-y-4">
                 <div>
-                  <label className="block text-sm text-bolt-elements-textSecondary dark:text-bolt-elements-textSecondary-dark mb-2">
-                    GitLab URL
-                  </label>
+                  <label className="mb-2 block text-sm font-medium text-bolt-elements-textPrimary">GitLab URL</label>
                   <input
                     type="url"
                     value={gitlabUrl}
@@ -100,9 +98,7 @@ export function GitLabAuthDialog({ isOpen, onClose }: GitLabAuthDialogProps) {
                 </div>
 
                 <div>
-                  <label className="block text-sm text-bolt-elements-textSecondary dark:text-bolt-elements-textSecondary-dark mb-2">
-                    Access Token
-                  </label>
+                  <label className="mb-2 block text-sm font-medium text-bolt-elements-textPrimary">Access Token</label>
                   <input
                     type="password"
                     value={token}

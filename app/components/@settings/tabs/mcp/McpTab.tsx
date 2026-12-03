@@ -128,7 +128,7 @@ export default function McpTab() {
     <div className="max-w-2xl mx-auto space-y-6">
       <section aria-labelledby="server-status-heading">
         <div className="flex justify-between items-center mb-3">
-          <h2 className="text-base font-medium text-bolt-elements-textPrimary">MCP Servers Configured</h2>{' '}
+          <h2 className="text-base font-medium text-bolt-elements-textPrimary">Configured MCP servers</h2>{' '}
           <button
             onClick={checkServerAvailability}
             disabled={isCheckingServers || !parsedConfig || serverEntries.length === 0}
@@ -163,7 +163,7 @@ export default function McpTab() {
         <div className="space-y-4">
           <div>
             <label htmlFor="mcp-config" className="block text-sm text-bolt-elements-textSecondary mb-2">
-              Configuration JSON
+              MCP configuration
             </label>
             <textarea
               id="mcp-config"
@@ -182,12 +182,11 @@ export default function McpTab() {
           <div>{error && <p className="mt-2 mb-2 text-sm text-bolt-elements-icon-error">{error}</p>}</div>
           <div>
             <label htmlFor="max-llm-steps" className="block text-sm text-bolt-elements-textSecondary mb-2">
-              Maximum number of sequential LLM calls (steps)
+              Maximum consecutive model calls
             </label>
             <input
               id="max-llm-steps"
               type="number"
-              placeholder="Maximum number of sequential LLM calls"
               min="1"
               max="20"
               value={maxLLMSteps}
@@ -196,7 +195,7 @@ export default function McpTab() {
             />
           </div>
           <div className="mt-2 text-sm text-bolt-elements-textSecondary">
-            The MCP configuration format is identical to the one used in Claude Desktop.
+            Use the same JSON format as Claude Desktop.
             <a
               href="https://modelcontextprotocol.io/examples"
               target="_blank"
@@ -217,7 +216,7 @@ export default function McpTab() {
                     bg-bolt-elements-background-depth-2 text-bolt-elements-textSecondary
                     hover:bg-bolt-elements-background-depth-3"
         >
-          Load Example
+          Load example
         </button>
 
         <div className="flex gap-2">
