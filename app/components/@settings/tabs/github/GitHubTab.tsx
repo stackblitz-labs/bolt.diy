@@ -6,6 +6,7 @@ import { ServiceConnectionCard } from '~/components/@settings/shared/ServiceConn
 import { ServiceResourceList } from '~/components/@settings/shared/ServiceResourceList';
 import { ServiceStatsPanel } from '~/components/@settings/shared/ServiceStatsPanel';
 import { Button } from '~/components/ui/Button';
+import { useConnectionTest } from '~/lib/hooks/useConnectionTest';
 import {
   githubConnection,
   updateGitHubConnection,
@@ -26,6 +27,16 @@ const GithubLogo = () => (
   </svg>
 );
 
+function requestGitHubUser(token: string) {
+  return fetch('https://api.github.com/user', {
+    headers: {
+      Accept: 'application/vnd.github.v3+json',
+      Authorization: `Bearer ${token}`,
+      'User-Agent': 'Bolt.diy',
+    },
+  });
+}
+
 export default function GitHubTab() {
   const connection = useStore(githubConnection);
   const isConnecting = useStore(githubConnecting);
@@ -36,12 +47,6 @@ export default function GitHubTab() {
   const [isReposExpanded, setIsReposExpanded] = useState(true);
   const [tokenInput, setTokenInput] = useState('');
 
-  const [connectionTest, setConnectionTest] = useState<{
-    status: 'success' | 'error' | 'testing';
-    message: string;
-    timestamp?: number;
-  } | null>(null);
-
   // Service-specific connection logic
   const handleConnect = async (): Promise<void> => {
     if (!tokenInput.trim()) {
@@ -51,13 +56,7 @@ export default function GitHubTab() {
 
     try {
       // Test connection
-      const response = await fetch('https://api.github.com/user', {
-        headers: {
-          Accept: 'application/vnd.github.v3+json',
-          Authorization: `Bearer ${tokenInput}`,
-          'User-Agent': 'Bolt.diy',
-        },
-      });
+      const response = await requestGitHubUser(tokenInput);
 
       if (!response.ok) {
         throw new Error(`Connection failed: ${response.status} ${response.statusText}`);
@@ -109,71 +108,10 @@ export default function GitHubTab() {
     toast.success('GitHub stats refreshed');
   };
 
-  const handleTestConnection = async (): Promise<void> => {
-    if (!connection.token && !connection.user) {
-      setConnectionTest({
-        status: 'error',
-        message: 'No token available',
-        timestamp: Date.now(),
-      });
-      return;
-    }
-
-    setConnectionTest({
-      status: 'testing',
-      message: 'Testing connection...',
-    });
-
-    try {
-      // Test via API endpoint if no token (server-side)
-      if (!connection.token) {
-        const response = await fetch('/api/github-user');
-
-        if (response.ok) {
-          setConnectionTest({
-            status: 'success',
-            message: 'Connection successful',
-            timestamp: Date.now(),
-          });
-        } else {
-          setConnectionTest({
-            status: 'error',
-            message: `Connection failed: ${response.status}`,
-            timestamp: Date.now(),
-          });
-        }
-      } else {
-        // Test directly
-        const response = await fetch('https://api.github.com/user', {
-          headers: {
-            Accept: 'application/vnd.github.v3+json',
-            Authorization: `Bearer ${connection.token}`,
-            'User-Agent': 'Bolt.diy',
-          },
-        });
-
-        if (response.ok) {
-          setConnectionTest({
-            status: 'success',
-            message: 'Connection successful',
-            timestamp: Date.now(),
-          });
-        } else {
-          setConnectionTest({
-            status: 'error',
-            message: `Connection failed: ${response.status}`,
-            timestamp: Date.now(),
-          });
-        }
-      }
-    } catch {
-      setConnectionTest({
-        status: 'error',
-        message: 'Connection test failed',
-        timestamp: Date.now(),
-      });
-    }
-  };
+  const { testResult: connectionTest, testConnection: handleTestConnection } = useConnectionTest({
+    canTest: !!(connection.token || connection.user),
+    request: () => (connection.token ? requestGitHubUser(connection.token) : fetch('/api/github-user')),
+  });
 
   // Initialize on mount
   useEffect(() => {

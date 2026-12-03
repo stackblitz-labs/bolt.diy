@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'react-toastify';
 import type { BaseRepository, DeploymentService, DeploymentState } from './types';
 import { logStore } from '~/lib/stores/logs';
@@ -22,47 +22,20 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
 
   const [user, setUser] = useState<any>(null);
   const [recentRepos, setRecentRepos] = useState<TRepo[]>([]);
-  const [filteredRepos, setFilteredRepos] = useState<TRepo[]>([]);
 
-  // Initialize on open
-  useEffect(() => {
-    if (isOpen) {
-      const connection = service.getConnection();
-      const sanitizedName = service.sanitizeRepoName(projectName);
-
-      setState((prev) => ({ ...prev, repoName: sanitizedName }));
-
-      if (connection?.user && connection?.token) {
-        setUser(connection.user);
-
-        if (connection.token.trim()) {
-          fetchRepositories(connection.token);
-        }
-      }
-    }
-  }, [isOpen, projectName, service]);
-
-  // Filter repositories based on search query
-  useEffect(() => {
-    if (recentRepos.length === 0) {
-      setFilteredRepos([]);
-      return;
-    }
-
-    if (!state.repoSearchQuery.trim()) {
-      setFilteredRepos(recentRepos);
-      return;
-    }
-
+  const filteredRepos = useMemo(() => {
     const query = state.repoSearchQuery.toLowerCase().trim();
 
-    const filtered = recentRepos.filter(
-      (repo) =>
-        repo.name.toLowerCase().includes(query) || (repo.description && repo.description.toLowerCase().includes(query)),
-    );
-
-    setFilteredRepos(filtered);
+    return query
+      ? recentRepos.filter(
+          (repo) => repo.name.toLowerCase().includes(query) || repo.description?.toLowerCase().includes(query),
+        )
+      : recentRepos;
   }, [recentRepos, state.repoSearchQuery]);
+
+  const updateState = useCallback((updates: Partial<DeploymentState>) => {
+    setState((prev) => ({ ...prev, ...updates }));
+  }, []);
 
   const fetchRepositories = useCallback(
     async (token: string) => {
@@ -74,7 +47,7 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
       }
 
       try {
-        setState((prev) => ({ ...prev, isFetchingRepos: true }));
+        updateState({ isFetchingRepos: true });
 
         const repos = await service.fetchRepositories(token);
         setRecentRepos(repos);
@@ -83,15 +56,28 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
         logStore.logError(`Failed to fetch ${service.getServiceName()} repositories`, { error });
         toast.error('Failed to fetch recent repositories');
       } finally {
-        setState((prev) => ({ ...prev, isFetchingRepos: false }));
+        updateState({ isFetchingRepos: false });
       }
     },
-    [service],
+    [service, updateState],
   );
 
-  const updateState = useCallback((updates: Partial<DeploymentState>) => {
-    setState((prev) => ({ ...prev, ...updates }));
-  }, []);
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const connection = service.getConnection();
+    updateState({ repoName: service.sanitizeRepoName(projectName) });
+
+    if (connection?.user && connection.token) {
+      setUser(connection.user);
+
+      if (connection.token.trim()) {
+        void fetchRepositories(connection.token);
+      }
+    }
+  }, [isOpen, projectName, service, fetchRepositories, updateState]);
 
   const handleDeploy = useCallback(
     async (files: Record<string, string>) => {
@@ -107,7 +93,7 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
         return { success: false, error: 'Repository name required' };
       }
 
-      setState((prev) => ({ ...prev, isLoading: true }));
+      updateState({ isLoading: true });
 
       try {
         const sanitizedName = service.sanitizeRepoName(state.repoName);
@@ -130,7 +116,6 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
           );
 
           if (!confirmOverwrite) {
-            setState((prev) => ({ ...prev, isLoading: false }));
             return { success: false, error: 'User cancelled' };
           }
 
@@ -147,13 +132,11 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
           console.log(`Pushing files: ${current}/${total}`);
         });
 
-        setState((prev) => ({
-          ...prev,
-          isLoading: false,
+        updateState({
           showSuccessDialog: true,
           createdRepoUrl: repo.url,
           pushedFiles,
-        }));
+        });
 
         return { success: true, repoUrl: repo.url, pushedFiles };
       } catch (error) {
@@ -163,12 +146,12 @@ export function useDeployment<TRepo extends BaseRepository = BaseRepository>(
         const errorMessage = error instanceof Error ? error.message : 'Deployment failed';
         toast.error(errorMessage);
 
-        setState((prev) => ({ ...prev, isLoading: false }));
-
         return { success: false, error: errorMessage };
+      } finally {
+        updateState({ isLoading: false });
       }
     },
-    [service, state.repoName, state.isPrivate],
+    [service, state.repoName, state.isPrivate, updateState],
   );
 
   return {

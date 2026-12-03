@@ -6,6 +6,7 @@ import { ServiceConnectionCard } from '~/components/@settings/shared/ServiceConn
 import { ServiceResourceList } from '~/components/@settings/shared/ServiceResourceList';
 import { ServiceStatsPanel } from '~/components/@settings/shared/ServiceStatsPanel';
 import { Button } from '~/components/ui/Button';
+import { useConnectionTest } from '~/lib/hooks/useConnectionTest';
 import {
   vercelConnection,
   updateVercelConnection,
@@ -23,6 +24,15 @@ const VercelLogo = () => (
   </svg>
 );
 
+function requestVercelUser(token: string) {
+  return fetch('https://api.vercel.com/v2/user', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+}
+
 export default function VercelTab() {
   const connection = useStore(vercelConnection);
   const isConnecting = useStore(vercelConnecting);
@@ -33,12 +43,6 @@ export default function VercelTab() {
   const [isProjectsExpanded, setIsProjectsExpanded] = useState(true);
   const [tokenInput, setTokenInput] = useState('');
 
-  const [connectionTest, setConnectionTest] = useState<{
-    status: 'success' | 'error' | 'testing';
-    message: string;
-    timestamp?: number;
-  } | null>(null);
-
   // Service-specific connection logic
   const handleConnect = async (): Promise<void> => {
     if (!tokenInput.trim()) {
@@ -48,12 +52,7 @@ export default function VercelTab() {
 
     try {
       // Test connection
-      const response = await fetch('https://api.vercel.com/v2/user', {
-        headers: {
-          Authorization: `Bearer ${tokenInput}`,
-          'Content-Type': 'application/json',
-        },
-      });
+      const response = await requestVercelUser(tokenInput);
 
       if (!response.ok) {
         throw new Error(`Connection failed: ${response.status} ${response.statusText}`);
@@ -112,50 +111,10 @@ export default function VercelTab() {
     toast.success('Vercel stats refreshed');
   };
 
-  const handleTestConnection = async (): Promise<void> => {
-    if (!connection.token) {
-      setConnectionTest({
-        status: 'error',
-        message: 'No token available',
-        timestamp: Date.now(),
-      });
-      return;
-    }
-
-    setConnectionTest({
-      status: 'testing',
-      message: 'Testing connection...',
-    });
-
-    try {
-      const response = await fetch('https://api.vercel.com/v2/user', {
-        headers: {
-          Authorization: `Bearer ${connection.token}`,
-          'Content-Type': 'application/json',
-        },
-      });
-
-      if (response.ok) {
-        setConnectionTest({
-          status: 'success',
-          message: 'Connection successful',
-          timestamp: Date.now(),
-        });
-      } else {
-        setConnectionTest({
-          status: 'error',
-          message: `Connection failed: ${response.status}`,
-          timestamp: Date.now(),
-        });
-      }
-    } catch {
-      setConnectionTest({
-        status: 'error',
-        message: 'Connection test failed',
-        timestamp: Date.now(),
-      });
-    }
-  };
+  const { testResult: connectionTest, testConnection: handleTestConnection } = useConnectionTest({
+    canTest: !!connection.token,
+    request: () => requestVercelUser(connection.token),
+  });
 
   // Initialize on mount
   useEffect(() => {
