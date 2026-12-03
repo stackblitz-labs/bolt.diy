@@ -1,7 +1,7 @@
 import { test, expect, textStream } from './helpers/fixtures';
 
 test.describe('Code Generation', () => {
-  test('renders streamed code in a formatted code block', async ({ readyPage: page }) => {
+  test('highlights streamed code after the response finishes', async ({ readyPage: page }) => {
     const code = 'function add(a, b) {\n  return a + b;\n}';
     await page.addInitScript(() => {
       localStorage.setItem('autoSelectTemplate', 'false');
@@ -15,12 +15,13 @@ test.describe('Code Generation', () => {
     );
 
     await page.goto('/');
-    const input = page.getByRole('textbox', { name: 'How can Bolt help you today?' });
+    const input = page.getByRole('textbox', { name: 'Describe what to build or change.' });
     await input.fill('Write an addition function');
     await input.press('Enter');
 
     const codeBlock = page.locator('pre code');
     await expect(codeBlock).toContainText('return a + b;');
     await expect(codeBlock).toContainText('function add(a, b)');
+    await expect(codeBlock.locator('.line span').first()).toBeVisible();
   });
 });
