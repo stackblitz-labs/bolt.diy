@@ -508,7 +508,7 @@ export const ChatImpl = memo(
 
       /*
        * The parser only emits each artifact and action once per message id, so
-       * only a genuine switch needs it rewound. A re-read of the same chat, e.g.
+       * replacing the project needs it rewound. A re-read of the same chat, e.g.
        * the route catching up with the chat just persisted, must leave it alone
        * or every action would run a second time.
        */

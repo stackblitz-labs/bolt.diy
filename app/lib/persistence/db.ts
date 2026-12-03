@@ -191,46 +191,12 @@ export async function getMessagesByIdRaw(db: IDBDatabase, id: string): Promise<C
 
 export async function deleteById(db: IDBDatabase, id: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(['chats', 'snapshots'], 'readwrite'); // Add snapshots store to transaction
-    const chatStore = transaction.objectStore('chats');
-    const snapshotStore = transaction.objectStore('snapshots');
+    const transaction = db.transaction(['chats', 'snapshots'], 'readwrite');
+    transaction.objectStore('chats').delete(id);
+    deleteChatSnapshots(transaction.objectStore('snapshots'), id);
 
-    const deleteChatRequest = chatStore.delete(id);
-    const deleteSnapshotRequest = snapshotStore.delete(id); // Also delete snapshot
-
-    let chatDeleted = false;
-    let snapshotDeleted = false;
-
-    const checkCompletion = () => {
-      if (chatDeleted && snapshotDeleted) {
-        resolve(undefined);
-      }
-    };
-
-    deleteChatRequest.onsuccess = () => {
-      chatDeleted = true;
-      checkCompletion();
-    };
-    deleteChatRequest.onerror = () => reject(deleteChatRequest.error);
-
-    deleteSnapshotRequest.onsuccess = () => {
-      snapshotDeleted = true;
-      checkCompletion();
-    };
-
-    deleteSnapshotRequest.onerror = (event) => {
-      if ((event.target as IDBRequest).error?.name === 'NotFoundError') {
-        snapshotDeleted = true;
-        checkCompletion();
-      } else {
-        reject(deleteSnapshotRequest.error);
-      }
-    };
-
-    transaction.oncomplete = () => {
-      // This might resolve before checkCompletion if one operation finishes much faster
-    };
-    transaction.onerror = () => reject(transaction.error);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error('Chat deletion was aborted'));
   });
 }
 
@@ -474,33 +440,70 @@ export async function getSnapshot(db: IDBDatabase, chatId: string): Promise<Snap
   });
 }
 
+// Latest snapshots use the original string key. Archived snapshots use [chatId, messageId].
+function archivedSnapshotKeys(chatId: string) {
+  return IDBKeyRange.bound([chatId], [chatId, []], true, true);
+}
+
+export async function getArchivedSnapshot(
+  db: IDBDatabase,
+  chatId: string,
+  messages: UIMessage[],
+): Promise<Snapshot | undefined> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('snapshots', 'readonly');
+    const store = transaction.objectStore('snapshots');
+    const keys = store.getAllKeys(archivedSnapshotKeys(chatId));
+
+    keys.onsuccess = () => {
+      const messageIds = new Set((keys.result as [string, string][]).map(([, messageId]) => messageId));
+      const checkpoint = messages.findLast((message) => messageIds.has(message.id));
+
+      if (!checkpoint) {
+        resolve(undefined);
+
+        return;
+      }
+
+      const request = store.get([chatId, checkpoint.id]);
+      request.onsuccess = () => resolve(request.result?.snapshot as Snapshot | undefined);
+    };
+
+    transaction.onabort = () => reject(transaction.error || new Error('Chat checkpoint lookup was aborted'));
+  });
+}
+
 export async function setSnapshot(db: IDBDatabase, chatId: string, snapshot: Snapshot): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('snapshots', 'readwrite');
     const store = transaction.objectStore('snapshots');
-    const request = store.put({ chatId, snapshot });
+    const previous = store.get(chatId);
+
+    previous.onsuccess = () => {
+      const saved: Snapshot | undefined = previous.result?.snapshot;
+
+      if (saved && saved.chatIndex !== snapshot.chatIndex) {
+        store.put({ chatId: [chatId, saved.chatIndex], snapshot: saved });
+      }
+
+      store.put({ chatId, snapshot });
+    };
 
     transaction.oncomplete = () => resolve();
-    request.onerror = () => reject(request.error);
-    transaction.onerror = () => reject(transaction.error || request.error);
     transaction.onabort = () => reject(transaction.error || new Error('Chat snapshot save was aborted'));
   });
+}
+
+function deleteChatSnapshots(store: IDBObjectStore, chatId: string) {
+  store.delete(chatId);
+  store.delete(archivedSnapshotKeys(chatId));
 }
 
 export async function deleteSnapshot(db: IDBDatabase, chatId: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('snapshots', 'readwrite');
-    const store = transaction.objectStore('snapshots');
-    const request = store.delete(chatId);
-
-    request.onsuccess = () => resolve();
-
-    request.onerror = (event) => {
-      if ((event.target as IDBRequest).error?.name === 'NotFoundError') {
-        resolve();
-      } else {
-        reject(request.error);
-      }
-    };
+    deleteChatSnapshots(transaction.objectStore('snapshots'), chatId);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error('Chat snapshot deletion was aborted'));
   });
 }

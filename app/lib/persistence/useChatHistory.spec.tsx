@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { atom } from 'nanostores';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
-import { createChatWithNextId, getMessagesById } from './db';
+import { createChatWithNextId, getArchivedSnapshot, getMessagesById } from './db';
 import { getMessageText } from './messageMigration';
 
 const { resetWorkbench, waitForExecutionQueue, setMessages, setSnapshot, mount, setFiles } = vi.hoisted(() => ({
@@ -44,6 +44,7 @@ vi.mock('./db', () => ({
   setSnapshot,
   duplicateChat: vi.fn(async () => 'dupe'),
   createChatFromMessages: vi.fn(async () => 'imported'),
+  getArchivedSnapshot: vi.fn(),
   getMessagesById: vi.fn(),
   getMessagesByIdRaw: vi.fn(async () => undefined),
   getMessagesByUrlIdRaw: vi.fn(async () => undefined),
@@ -226,6 +227,40 @@ describe('useChatHistory chat switching', () => {
       }),
       { examples: [[['first', 'second'], 0]], numRuns: 12 },
     );
+  });
+
+  it('clears the current workbench before mounting the saved files for a rewind in the same chat', async () => {
+    const messages: UIMessage[] = [
+      { id: 'user', role: 'user', parts: [] },
+      { id: 'earlier', role: 'assistant', parts: [] },
+      { id: 'later', role: 'assistant', parts: [] },
+    ];
+
+    const storedChat = { ...records['chat-a'], timestamp: 'now', messages };
+
+    const earlier = {
+      chatIndex: 'earlier',
+      files: { '/home/project/version.txt': { type: 'file' as const, content: 'earlier', isBinary: false } },
+    };
+
+    const later = { chatIndex: 'later', files: {} };
+    vi.mocked(getCachedMessages).mockResolvedValueOnce(storedChat).mockResolvedValueOnce(storedChat);
+    vi.mocked(getCachedSnapshot).mockResolvedValueOnce(later).mockResolvedValueOnce(later);
+    vi.mocked(getArchivedSnapshot).mockResolvedValueOnce(earlier);
+
+    const useChatHistory = await importHook();
+    const { rerender, result } = renderHook(() => useChatHistory());
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    routeSearch = 'rewindTo=earlier';
+    rerender();
+
+    await waitFor(() => expect(result.current.archivedMessages).toEqual(messages.slice(0, 2)));
+    expect(getArchivedSnapshot).toHaveBeenCalledWith({}, '1', messages.slice(0, 2));
+    expect(result.current.chatChanged).toBe(true);
+    expect(resetWorkbench).toHaveBeenCalledTimes(2);
+    expect(mount).toHaveBeenCalledWith({ 'version.txt': { file: { contents: 'earlier' } } });
+    expect(resetWorkbench.mock.invocationCallOrder[1]).toBeLessThan(mount.mock.invocationCallOrder[0]);
   });
 
   it('restores snapshot files and detects install and startup commands once per chat opening', async () => {
