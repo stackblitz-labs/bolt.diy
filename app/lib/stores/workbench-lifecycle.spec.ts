@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { atom, map } from 'nanostores';
 import { describe, expect, it, vi } from 'vitest';
 import { FilesStore } from './files';
@@ -42,6 +43,33 @@ vi.mock('./terminal', () => ({
 }));
 
 describe('WorkbenchStore actions', () => {
+  it('serializes every queued action and continues after failures (3584871, 8c53804)', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(fc.boolean(), { minLength: 2, maxLength: 12 }), async (failures) => {
+        const store = new WorkbenchStore();
+        const events: string[] = [];
+        using log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+        for (const [index, fails] of failures.entries()) {
+          store.addToExecutionQueue(async () => {
+            events.push(`start ${index}`);
+            await Promise.resolve();
+            events.push(`finish ${index}`);
+
+            if (fails) {
+              throw new Error('Fixture failure');
+            }
+          });
+        }
+
+        await store.waitForExecutionQueue();
+        expect(events).toEqual(failures.flatMap((_, index) => [`start ${index}`, `finish ${index}`]));
+        expect(log.mock.calls).toHaveLength(failures.filter(Boolean).length);
+      }),
+      { numRuns: 30 },
+    );
+  });
+
   const pathlessAction = { type: 'file' as const, content: 'const a = 1;' };
 
   const pathlessActionData = {
@@ -103,6 +131,29 @@ describe('WorkbenchStore actions', () => {
     expect(first).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
     expect(store.actionAlert.get()).toBeUndefined();
+  });
+
+  it('aborts every active artifact runner independently of artifact count and order (3871057)', () => {
+    const ids = fc.uniqueArray(fc.stringMatching(/^[a-z][a-z0-9-]{0,16}$/), { maxLength: 10 });
+
+    fc.assert(
+      fc.property(ids, (ids) => {
+        const store = new WorkbenchStore();
+        const aborted: string[] = [];
+
+        for (const id of ids) {
+          store.artifacts.setKey(id, {
+            runner: { abortAllActions: () => aborted.push(id) },
+          } as unknown as ArtifactState);
+        }
+
+        store.actionAlert.set({ type: 'preview', title: 'Alert', description: 'Test alert', content: 'Test content' });
+        store.abortAllActions();
+
+        expect(aborted.toSorted()).toEqual(ids.toSorted());
+        expect(store.actionAlert.get()).toBeUndefined();
+      }),
+    );
   });
 });
 

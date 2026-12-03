@@ -1,9 +1,10 @@
+import fc from 'fast-check';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { createChatFromZip } from './zipImport';
 import { getMessageText } from '~/lib/persistence/messageMigration';
 
-async function zipFileFrom(entries: Record<string, string>): Promise<File> {
+async function zipFileFrom(entries: Record<string, string | Uint8Array>): Promise<File> {
   const zip = new JSZip();
 
   for (const [path, content] of Object.entries(entries)) {
@@ -22,6 +23,40 @@ async function zipFileFrom(entries: Record<string, string>): Promise<File> {
 }
 
 describe('createChatFromZip', () => {
+  it('writes matching legacy and current text with one action per readable file (10c111e)', async () => {
+    const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,15}$/);
+    const contents = fc.stringMatching(/^[a-zA-Z0-9 \t\r\n]{0,64}$/);
+
+    await fc.assert(
+      fc.asyncProperty(
+        name,
+        fc.uniqueArray(fc.tuple(name, contents), { selector: ([filename]) => filename, minLength: 1, maxLength: 6 }),
+        fc.uint8Array({ maxLength: 32 }),
+        async (root, files, binary) => {
+          const entries = Object.fromEntries(files.map(([filename, text]) => [`${root}/${filename}.txt`, text]));
+
+          const result = await createChatFromZip(
+            await zipFileFrom({ ...entries, [`${root}/binary.bin`]: Uint8Array.of(0, ...binary) }),
+          );
+
+          const [, assistant] = result.messages;
+          const text = getMessageText(assistant);
+
+          expect(assistant).toHaveProperty('content', text);
+          expect(result.skippedBinary).toBe(1);
+          expect(Array.from(text.matchAll(/filePath="([^"]+)"/g), ([, path]) => path)).toEqual(
+            files.map(([filename]) => `${filename}.txt`),
+          );
+
+          for (const [filename, content] of files) {
+            expect(text).toContain(`filePath="${filename}.txt">\n${content}\n</boltAction>`);
+          }
+        },
+      ),
+      { numRuns: 30 },
+    );
+  });
+
   it('produces messages whose text is readable by the model pipeline', async () => {
     const result = await createChatFromZip(await zipFileFrom({ 'src/index.ts': 'export const a = 1;' }));
 

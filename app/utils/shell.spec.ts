@@ -1,4 +1,5 @@
 import type { WebContainer, WebContainerProcess } from '@webcontainer/api';
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { BoltShell } from './shell';
 import type { ITerminal } from '~/types/terminal';
@@ -80,6 +81,44 @@ async function initializedShell(onInput: (data: string, output: ReadableStreamDe
 }
 
 describe('BoltShell command handoff', () => {
+  it('detects terminal exit and readiness markers regardless of stream chunk boundaries (31c07c0, 836c4f2)', async () => {
+    const sizes = fc.array(fc.integer({ min: 1, max: 30 }), { minLength: 1, maxLength: 12 });
+
+    await fc.assert(
+      fc.asyncProperty(sizes, fc.nat(255), async (chunks, exitCode) => {
+        const { shell, output } = await initializedShell((data, stream) => {
+          const reply =
+            data === '\x03'
+              ? '\x1b]654;prompt\x07'
+              : `build output\n\x1b]654;start\x07\x1b]654;exit=0:${exitCode}\x07\x1b]654;prompt\x07`;
+
+          for (let index = 0, offset = 0; offset < reply.length; index++) {
+            const next = offset + chunks[index % chunks.length];
+            stream.enqueue(reply.slice(offset, next));
+            offset = next;
+          }
+        });
+
+        try {
+          await expect(shell.executeCommand('build', 'npm run build')).resolves.toEqual({
+            output: 'build output',
+            exitCode,
+          });
+          await expect(shell.waitTillOscCode('prompt')).resolves.toMatchObject({ output: '\x1b]654;prompt\x07' });
+        } finally {
+          output.close();
+        }
+      }),
+      {
+        examples: [
+          [[1], 0],
+          [[30], 130],
+        ],
+        numRuns: 30,
+      },
+    );
+  });
+
   it('stops a running dev server before installing dependencies when exit and prompt arrive together', async () => {
     let serverRunning = false;
 

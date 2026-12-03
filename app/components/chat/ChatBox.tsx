@@ -324,25 +324,18 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
             });
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              if (event.shiftKey) {
-                return;
-              }
-
-              event.preventDefault();
-
-              if (props.isStreaming) {
-                props.handleStop?.();
-                return;
-              }
-
-              // ignore if using input method engine
-              if (event.nativeEvent.isComposing) {
-                return;
-              }
-
-              props.handleSendMessage?.(event);
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) {
+              return;
             }
+
+            event.preventDefault();
+
+            if (props.isStreaming) {
+              props.handleStop?.();
+              return;
+            }
+
+            props.handleSendMessage?.(event);
           }}
           value={props.input}
           onChange={(event) => {

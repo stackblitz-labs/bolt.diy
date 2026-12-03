@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createFilesContext, extractCurrentContext, extractPropertiesFromMessage, simplifyBoltActions } from './utils';
 
@@ -9,6 +10,38 @@ function userMessage(content: unknown): { role: string; content: unknown } {
 }
 
 describe('extractPropertiesFromMessage', () => {
+  it('extracts text and routing metadata without losing non-text parts (1af54ec)', () => {
+    const identifier = fc.stringMatching(/^[a-z][a-z0-9-]{0,20}$/);
+    const text = fc.stringMatching(/^[a-zA-Z0-9 .,!?]{0,48}$/);
+
+    fc.assert(
+      fc.property(
+        identifier,
+        identifier,
+        fc.array(text, { minLength: 1, maxLength: 8 }),
+        fc.boolean(),
+        (model, provider, texts, legacy) => {
+          const image = { type: 'file', mediaType: 'image/png', url: 'data:image/png;base64,AAAA' };
+
+          const parts = texts.flatMap((body, index) => [
+            { type: 'text', text: index === 0 ? `[Model: ${model}]\n\n[Provider: ${provider}]\n\n${body}` : body },
+            image,
+          ]);
+
+          const message = legacy ? { role: 'user', content: parts } : { role: 'user', parts };
+          const result = extractPropertiesFromMessage(message);
+
+          expect(result).toEqual({
+            model,
+            provider,
+            content: texts.join(''),
+            parts: texts.flatMap((body) => [{ type: 'text', text: body }, image]),
+          });
+        },
+      ),
+    );
+  });
+
   it('extracts model and provider markers from string content', () => {
     const result = extractPropertiesFromMessage(
       userMessage('[Model: gpt-4o]\n\n[Provider: OpenRouter]\n\nbuild me a thing'),

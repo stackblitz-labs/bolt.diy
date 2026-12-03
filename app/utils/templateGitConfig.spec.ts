@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTemplates } from './selectStarterTemplate';
@@ -146,6 +147,27 @@ describe('getTemplates', () => {
         }
 
         throw new Error(`Unexpected fetch: ${url}`);
+      }),
+    );
+  });
+
+  it('keeps Git-prefixed project files while omitting .git metadata (b280127)', async () => {
+    const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,23}$/);
+
+    await fc.assert(
+      fc.asyncProperty(fc.uniqueArray(name, { minLength: 1, maxLength: 8 }), async (names) => {
+        const files = names.flatMap((name) =>
+          [`.git${name}`, `.git/${name}`].map((path) => ({ name, path, content: `content for ${path}` })),
+        );
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async () => Response.json(files)),
+        );
+
+        const template = await getTemplates('test-starter');
+        const actions = Array.from(template!.assistantMessage.matchAll(/filePath="([^"]+)"/g), ([, path]) => path);
+
+        expect(actions).toEqual(names.map((name) => `.git${name}`));
       }),
     );
   });

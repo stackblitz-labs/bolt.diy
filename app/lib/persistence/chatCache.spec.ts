@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache, prefetchChat } from './chatCache';
 import * as dbModule from './db';
@@ -13,6 +14,30 @@ describe('chatCache', () => {
   beforeEach(() => {
     invalidateChatCache();
     vi.clearAllMocks();
+  });
+
+  it('coalesces URL-based prefetches and keys each snapshot by its persisted chat ID (f95520d)', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.string(), fc.string(), fc.boolean(), async (slug, id, knownRecordId) => {
+        invalidateChatCache();
+        vi.clearAllMocks();
+
+        const urlId = `public-${slug}`;
+        const recordId = `record-${id}`;
+        const chat = { id: recordId, urlId, messages: [], timestamp: 'now' };
+        const snapshot = { chatIndex: 'm1', files: {} };
+        vi.mocked(dbModule.getMessages).mockResolvedValue(chat);
+        vi.mocked(dbModule.getSnapshot).mockResolvedValue(snapshot);
+
+        prefetchChat(fakeDb, urlId, knownRecordId ? recordId : undefined);
+        prefetchChat(fakeDb, urlId, knownRecordId ? recordId : undefined);
+
+        expect(await getCachedMessages(fakeDb, urlId)).toEqual(chat);
+        expect(await getCachedSnapshot(fakeDb, recordId)).toEqual(snapshot);
+        expect(vi.mocked(dbModule.getMessages).mock.calls).toEqual([[fakeDb, urlId]]);
+        expect(vi.mocked(dbModule.getSnapshot).mock.calls).toEqual([[fakeDb, recordId]]);
+      }),
+    );
   });
 
   it('prefetches messages and snapshot into cache', async () => {

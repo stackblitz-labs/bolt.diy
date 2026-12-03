@@ -1,4 +1,5 @@
 import { act, render } from '@testing-library/react';
+import fc from 'fast-check';
 import { map } from 'nanostores';
 import { describe, expect, it, vi } from 'vitest';
 import { Artifact } from './Artifact';
@@ -40,6 +41,33 @@ function artifactState(id: string, title: string) {
 }
 
 describe('Artifact', () => {
+  it('completes bundled setup only after every action is finished or serving a preview (902166e)', () => {
+    const action = fc.constantFrom(
+      { type: 'file', status: 'complete' },
+      { type: 'shell', status: 'complete' },
+      { type: 'start', status: 'running' },
+      { type: 'shell', status: 'running' },
+      { type: 'file', status: 'pending' },
+    );
+
+    fc.assert(
+      fc.property(fc.array(action, { minLength: 1, maxLength: 8 }), (generated) => {
+        const actions = map(Object.fromEntries(generated.map((action, index) => [String(index), action])));
+        const done = generated.every((action) => action.status === 'complete' || action.type === 'start');
+        artifacts.set({ setup: { id: 'setup', title: 'Setup', type: 'bundled', closed: true, runner: { actions } } });
+
+        const { container, unmount } = render(<Artifact messageId="message" artifactId="setup" />);
+
+        try {
+          expect(container).toHaveTextContent(done ? 'Project Created' : 'Creating Project...');
+        } finally {
+          unmount();
+        }
+      }),
+      { examples: [[[{ type: 'start', status: 'running' }]], [[{ type: 'shell', status: 'running' }]]], numRuns: 30 },
+    );
+  });
+
   /*
    * The artifact id is parsed out of the rendered message text, while the
    * artifacts map is filled by a parse pass that runs after render. They are out

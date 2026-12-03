@@ -1,4 +1,5 @@
 import { APICallError, InvalidToolInputError, NoSuchToolError, ToolChoiceViolationError } from 'ai';
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import {
   toApiErrorResponse,
@@ -192,6 +193,36 @@ describe('toSafeStreamErrorMessage', () => {
 });
 
 describe('toSafeTextStream', () => {
+  it('preserves all emitted chunks and substitutes a safe terminal message for provider failures (173c4e5)', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(fc.string(), { maxLength: 12 }), fc.uuid(), async (chunks, diagnosticId) => {
+        using log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+        const diagnostic = `provider diagnostic ${diagnosticId}`;
+
+        let index = 0;
+
+        const upstream = new ReadableStream<string>({
+          pull(controller) {
+            if (index < chunks.length) {
+              controller.enqueue(chunks[index++]);
+            } else {
+              controller.error(new Error(diagnostic));
+            }
+          },
+        });
+
+        const body = await new Response(toSafeTextStream(upstream)).text();
+        const prefix = chunks.join('');
+
+        expect(body.slice(0, prefix.length)).toBe(prefix);
+        expect(body.slice(prefix.length)).toContain('The AI provider request failed');
+        expect(body).not.toContain(diagnosticId);
+        expect(log.mock.calls.flat().join(' ')).not.toContain(diagnosticId);
+      }),
+    );
+  });
+
   it('replaces a post-response provider stream error with generic text', async () => {
     const diagnostic = 'https://provider.example/?api_key=secret-value';
 
@@ -222,6 +253,18 @@ describe('toSafeTextStream', () => {
 });
 
 describe('toTokenLimitError', () => {
+  it('distinguishes token budgets from credential failures across message variants (5f95ba6)', () => {
+    const budget = fc.constantFrom('max_tokens', 'Max context length', 'too many tokens', 'TOKEN LIMIT EXCEEDED');
+    const credential = fc.constantFrom('Access token expired', 'Invalid API token', 'Missing access token');
+
+    fc.assert(
+      fc.property(budget, credential, fc.nat(1_000_000), (limit, auth, count) => {
+        expect(isTokenLimitFailure(new Error(`${limit}: ${count}`))).toBe(true);
+        expect(isTokenLimitFailure(new Error(`${auth}: ${count}`))).toBe(false);
+      }),
+    );
+  });
+
   it('returns a fixed client message without provider diagnostics', async () => {
     const response = toApiErrorResponse(toTokenLimitError('Example'));
     const body = await response.json();

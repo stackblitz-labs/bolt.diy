@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { PromptLibrary } from './prompt-library';
 
@@ -8,6 +9,19 @@ const options = {
 };
 
 describe('PromptLibrary.getPromptFromLibrary', () => {
+  it('uses the default for any unregistered persisted prompt ID (3f44dfa)', () => {
+    const registered = new Set(PromptLibrary.getList().map(({ id }) => id));
+    const staleId = fc.string().filter((id) => !registered.has(id));
+    const defaultPrompt = PromptLibrary.getPromptFromLibrary('default', options);
+
+    fc.assert(
+      fc.property(staleId, (id) => {
+        expect(PromptLibrary.getPromptFromLibrary(id, options)).toBe(defaultPrompt);
+      }),
+      { examples: [['og-prompt'], ['constructor'], ['toString'], ['__proto__']] },
+    );
+  });
+
   it('resolves a registered template', () => {
     expect(PromptLibrary.getPromptFromLibrary('default', options)).toContain('<boltArtifact');
   });

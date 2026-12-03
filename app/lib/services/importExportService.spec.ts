@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ImportExportService } from './importExportService';
 
@@ -28,6 +29,39 @@ function stubDb(rows: unknown[]): IDBDatabase {
 }
 
 describe('ImportExportService.exportAllChats', () => {
+  it('preserves message order and arbitrary JSON fields across every exported chat (1bf219d)', async () => {
+    const message = fc.record({
+      role: fc.constantFrom('user', 'assistant'),
+      content: fc.string(),
+      futureFields: fc.dictionary(fc.string(), fc.jsonValue()),
+    });
+
+    const histories = fc.array(fc.array(message, { minLength: 1, maxLength: 6 }), { minLength: 1, maxLength: 4 });
+
+    await fc.assert(
+      fc.asyncProperty(histories, async (generated) => {
+        const rows = generated.map((history, chatIndex) => ({
+          id: `chat-${chatIndex}`,
+          messages: history.map(({ futureFields, ...fields }, index) => ({
+            ...Object.fromEntries(Object.entries(futureFields).map(([key, value]) => [`future:${key}`, value])),
+            ...fields,
+            id: `message-${index}`,
+          })),
+        }));
+
+        const exported = await ImportExportService.exportAllChats(stubDb(rows));
+
+        expect(exported.chats.map(({ id, messages }) => ({ id, messages }))).toEqual(rows);
+
+        for (const [chatIndex, chat] of exported.chats.entries()) {
+          for (const [messageIndex, message] of chat.messages.entries()) {
+            expect(message).not.toBe(rows[chatIndex].messages[messageIndex]);
+          }
+        }
+      }),
+    );
+  });
+
   it('preserves parts, annotations and attachments on every message', async () => {
     const messages = [
       {

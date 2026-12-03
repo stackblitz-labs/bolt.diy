@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from './errors';
 import {
@@ -16,6 +17,49 @@ function userMessage(text = 'build me an app'): UIMessage {
 }
 
 describe('chatRequestSchema', () => {
+  it('requires a recognized role for both legacy and current message payloads (5f95ba6)', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.boolean(), (text, hasParts) => {
+        const payload = hasParts ? { parts: [{ type: 'text', text }] } : { content: text };
+
+        for (const role of ['system', 'user', 'assistant']) {
+          expect(chatRequestSchema.safeParse({ messages: [{ ...payload, role }] }).success).toBe(true);
+        }
+
+        for (const role of [undefined, null, '', 'unknown']) {
+          expect(chatRequestSchema.safeParse({ messages: [{ ...payload, role }] }).success).toBe(false);
+        }
+      }),
+    );
+  });
+
+  it('bounds requested model steps and drops client credentials from otherwise valid bodies (a7c2cf9)', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -20, max: 100 }), fc.string(), (maxLLMSteps, clientKey) => {
+        const parsed = chatRequestSchema.safeParse({
+          messages: [userMessage()],
+          maxLLMSteps,
+          apiKeys: { Fixture: clientKey },
+        });
+
+        if (maxLLMSteps < 1 || maxLLMSteps > REQUEST_LIMITS.MAX_LLM_STEPS) {
+          expect(parsed.success).toBe(false);
+        } else {
+          expect(parsed.success).toBe(true);
+          expect(parsed.data).toHaveProperty('maxLLMSteps', maxLLMSteps);
+          expect(parsed.data).not.toHaveProperty('apiKeys');
+        }
+      }),
+      {
+        examples: [
+          [1, 'test'],
+          [50, 'test'],
+          [51, 'test'],
+        ],
+      },
+    );
+  });
+
   it('accepts the body Chat.client.tsx actually sends', () => {
     /*
      * Mirrors the `bodyRef` literal in Chat.client.tsx. If the client's shape
