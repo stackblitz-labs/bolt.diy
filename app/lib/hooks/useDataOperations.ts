@@ -1,8 +1,9 @@
-import { generateId } from 'ai';
 import { useState, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import { setSecureCookie } from '~/lib/api/secure-cookies';
 import { useIndexedDB } from '~/lib/hooks/useIndexedDB';
+import { clearLegacyChatHistory, readChatBackup, writeChatBackup } from '~/lib/persistence/chat-backup';
+import { invalidateChatCache } from '~/lib/persistence/chatCache';
 import { getAllChatRecords, getSelectedChatRecords } from '~/lib/persistence/db';
 import { ImportExportService } from '~/lib/services/importExportService';
 import { downloadBlob } from '~/utils/downloadBlob';
@@ -401,87 +402,27 @@ export function useDataOperations({
         // Step 2: Parse JSON and validate structure
         showProgress('Parsing chat data', 40);
 
-        const importedData = JSON.parse(fileContent);
-
-        if (!importedData.chats || !Array.isArray(importedData.chats)) {
-          throw new Error('Invalid chat data format: missing or invalid chats array');
-        }
-
-        // Step 3: Validate each chat object
+        const importedData: unknown = JSON.parse(fileContent);
         showProgress('Validating chat data', 60);
 
-        const validatedChats = importedData.chats.map((chat: any) => {
-          if (!chat.id || !Array.isArray(chat.messages)) {
-            throw new Error('Invalid chat format: missing required fields');
-          }
-
-          // Ensure each message has required fields
-          const validatedMessages = chat.messages.map((msg: any) => {
-            if (!msg || typeof msg !== 'object' || !msg.role) {
-              throw new Error('Invalid message format: missing required fields');
-            }
-
-            /*
-             * v4 messages carry `content`; v5+ carry `parts`. Accept either so
-             * imports survive the AI SDK migration.
-             */
-            const hasPayload = Boolean(msg.content) || (Array.isArray(msg.parts) && msg.parts.length > 0);
-
-            if (!hasPayload) {
-              throw new Error('Invalid message format: missing required fields');
-            }
-
-            /*
-             * Copy every field through rather than a fixed key list, so parts,
-             * annotations and attachments survive the round trip.
-             */
-            return {
-              ...msg,
-              id: msg.id || generateId(),
-              timestamp: msg.timestamp || Date.now(),
-            };
-          });
-
-          return {
-            id: chat.id,
-            description: chat.description || '',
-            messages: validatedMessages,
-            timestamp: chat.timestamp || new Date().toISOString(),
-            urlId: chat.urlId || null,
-            metadata: chat.metadata || null,
-          };
-        });
-
-        // Step 4: Save current chats for potential undo
+        const validatedChats = readChatBackup(importedData);
         showProgress('Preparing database transaction', 70);
 
-        const currentChats = await ImportExportService.exportAllChats(db);
-        setLastOperation({ type: 'import-chats', data: { previous: currentChats } });
+        const previous = { chats: await getAllChatRecords(db), exportDate: new Date().toISOString() };
+        showProgress('Importing ' + validatedChats.length + ' chats', 80);
 
-        // Step 5: Import chats
-        showProgress(`Importing ${validatedChats.length} chats`, 80);
-
-        const transaction = db.transaction(['chats'], 'readwrite');
-        const store = transaction.objectStore('chats');
-
-        let processed = 0;
-
-        for (const chat of validatedChats) {
-          store.put(chat);
-          processed++;
-
-          if (processed % 5 === 0 || processed === validatedChats.length) {
-            showProgress(
-              `Imported ${processed} of ${validatedChats.length} chats`,
-              80 + (processed / validatedChats.length) * 20,
-            );
-          }
-        }
-
-        await new Promise((resolve, reject) => {
-          transaction.oncomplete = resolve;
-          transaction.onerror = reject;
+        await writeChatBackup(db, validatedChats, {
+          onProgress(processed) {
+            if (processed % 5 === 0 || processed === validatedChats.length) {
+              showProgress(
+                'Imported ' + processed + ' of ' + validatedChats.length + ' chats',
+                80 + (processed / validatedChats.length) * 20,
+              );
+            }
+          },
         });
+        invalidateChatCache();
+        setLastOperation({ type: 'import-chats', data: { previous } });
 
         // Step 6: Complete
         showProgress('Completing import', 100);
@@ -697,12 +638,11 @@ export function useDataOperations({
       // Step 1: Save current chats for potential undo
       showProgress('Backing up current chats', 25);
 
-      const currentChats = await ImportExportService.exportAllChats(db);
-      setLastOperation({ type: 'reset-chats', data: { previous: currentChats } });
-
-      // Step 2: Delete chats
+      const previous = { chats: await getAllChatRecords(db), exportDate: new Date().toISOString() };
       showProgress('Deleting chats from database', 50);
       await ImportExportService.deleteAllChats(db);
+      invalidateChatCache();
+      setLastOperation({ type: 'reset-chats', data: { previous } });
 
       // Step 3: Complete
       showProgress('Completing deletion', 100);
@@ -887,57 +827,7 @@ export function useDataOperations({
 
     try {
       switch (lastOperation.type) {
-        case 'import-settings': {
-          // Restore previous settings
-          await ImportExportService.importSettings(lastOperation.data.previous);
-
-          // Dismiss progress toast before showing success toast
-          toast.dismiss('progress-toast');
-
-          toast.success('Operation undone successfully', {
-            position: 'bottom-right',
-            autoClose: 3000,
-          });
-
-          if (onReloadSettings) {
-            onReloadSettings();
-          }
-
-          break;
-        }
-
-        case 'import-chats': {
-          // Delete imported chats and restore previous state
-          await ImportExportService.deleteAllChats(db);
-
-          // Reimport previous chats
-          const transaction = db.transaction(['chats'], 'readwrite');
-          const store = transaction.objectStore('chats');
-
-          for (const chat of lastOperation.data.previous.chats) {
-            store.put(chat);
-          }
-
-          await new Promise((resolve, reject) => {
-            transaction.oncomplete = resolve;
-            transaction.onerror = reject;
-          });
-
-          // Dismiss progress toast before showing success toast
-          toast.dismiss('progress-toast');
-
-          toast.success('Operation undone successfully', {
-            position: 'bottom-right',
-            autoClose: 3000,
-          });
-
-          if (onReloadChats) {
-            onReloadChats();
-          }
-
-          break;
-        }
-
+        case 'import-settings':
         case 'reset-settings': {
           // Restore previous settings
           await ImportExportService.importSettings(lastOperation.data.previous);
@@ -957,19 +847,15 @@ export function useDataOperations({
           break;
         }
 
+        case 'import-chats':
         case 'reset-chats': {
-          // Restore previous chats
-          const chatTransaction = db.transaction(['chats'], 'readwrite');
-          const chatStore = chatTransaction.objectStore('chats');
+          const replace = lastOperation.type === 'import-chats';
+          await writeChatBackup(db, lastOperation.data.previous.chats, { replace });
+          invalidateChatCache();
 
-          for (const chat of lastOperation.data.previous.chats) {
-            chatStore.put(chat);
+          if (replace) {
+            clearLegacyChatHistory();
           }
-
-          await new Promise((resolve, reject) => {
-            chatTransaction.oncomplete = resolve;
-            chatTransaction.onerror = reject;
-          });
 
           // Dismiss progress toast before showing success toast
           toast.dismiss('progress-toast');
