@@ -58,6 +58,8 @@ const DOM_TESTS = [
   'app/lib/hooks/useGit.spec.ts',
   'app/lib/persistence/useChatHistory.spec.tsx',
   'app/utils/folderImport.spec.ts',
+  'app/utils/debug-environment.spec.ts',
+  'app/utils/debugLogger.spec.ts',
 
   // Browser storage / globals
   'app/lib/api/cookies.spec.ts',
