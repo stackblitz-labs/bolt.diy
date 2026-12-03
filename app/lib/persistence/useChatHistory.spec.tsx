@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { atom } from 'nanostores';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
-import { createChatWithNextId } from './db';
+import { createChatWithNextId, getMessagesById } from './db';
 import { getMessageText } from './messageMigration';
 
 const { resetWorkbench, waitForExecutionQueue, setMessages, setSnapshot, mount, setFiles } = vi.hoisted(() => ({
@@ -44,6 +44,7 @@ vi.mock('./db', () => ({
   setSnapshot,
   duplicateChat: vi.fn(async () => 'dupe'),
   createChatFromMessages: vi.fn(async () => 'imported'),
+  getMessagesById: vi.fn(),
   getMessagesByIdRaw: vi.fn(async () => undefined),
   getMessagesByUrlIdRaw: vi.fn(async () => undefined),
 }));
@@ -170,6 +171,26 @@ describe('useChatHistory chat switching', () => {
     renderHook(() => useChatHistory());
 
     await waitFor(() => expect(getCachedSnapshot).toHaveBeenCalledWith({}, '1'));
+  });
+
+  it('can open the record behind a colliding public URL without changing the pathname', async () => {
+    routeId = 'chat-a';
+    vi.mocked(getMessagesById).mockResolvedValueOnce({
+      id: 'chat-a',
+      timestamp: 'now',
+      messages: [{ id: 'legacy', role: 'user', parts: [{ type: 'text', text: 'legacy record' }] }],
+    });
+
+    const useChatHistory = await importHook();
+    const { rerender, result } = renderHook(() => useChatHistory());
+    await waitFor(() => expect(result.current.initialMessages[0]?.id).toBe('chat-a-user'));
+
+    routeSearch = 'by=record';
+    rerender();
+
+    await waitFor(() => expect(result.current.initialMessages[0]?.id).toBe('legacy'));
+    expect(getMessagesById).toHaveBeenCalledWith({}, 'chat-a');
+    expect(getCachedSnapshot).toHaveBeenCalledWith({}, 'chat-a');
   });
 
   it('loads exactly the saved history through the message selected by rewind (fdc80a1)', async () => {

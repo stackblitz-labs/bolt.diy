@@ -77,6 +77,27 @@ describe('chatCache', () => {
     expect(dbModule.getMessages).toHaveBeenCalledTimes(2);
   });
 
+  it('isolates messages and snapshots per database and invalidates both connections by ID', async () => {
+    const otherDb = {} as IDBDatabase;
+    const first = { id: 'c1', description: 'first', messages: [], timestamp: 'now' };
+    const second = { ...first, description: 'second' };
+    const firstSnapshot = { chatIndex: 'first', files: {} };
+    const secondSnapshot = { chatIndex: 'second', files: {} };
+
+    vi.mocked(dbModule.getMessages).mockImplementation(async (db) => (db === fakeDb ? first : second));
+    vi.mocked(dbModule.getSnapshot).mockImplementation(async (db) => (db === fakeDb ? firstSnapshot : secondSnapshot));
+
+    expect(await getCachedMessages(fakeDb, 'c1')).toBe(first);
+    expect(await getCachedMessages(otherDb, 'c1')).toBe(second);
+    expect(await getCachedSnapshot(fakeDb, 'c1')).toBe(firstSnapshot);
+    expect(await getCachedSnapshot(otherDb, 'c1')).toBe(secondSnapshot);
+    invalidateChatCache('c1');
+    await Promise.all([getCachedMessages(fakeDb, 'c1'), getCachedMessages(otherDb, 'c1')]);
+    await Promise.all([getCachedSnapshot(fakeDb, 'c1'), getCachedSnapshot(otherDb, 'c1')]);
+    expect(dbModule.getMessages).toHaveBeenCalledTimes(4);
+    expect(dbModule.getSnapshot).toHaveBeenCalledTimes(4);
+  });
+
   it('does nothing when prefetching with undefined database or id', () => {
     prefetchChat(undefined, 'c1');
     prefetchChat(fakeDb, '');

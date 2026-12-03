@@ -3,8 +3,8 @@ import type { Snapshot } from './types';
 
 type ChatHistoryItem = Awaited<ReturnType<typeof getMessages>>;
 
-const messageCache = new Map<string, Promise<ChatHistoryItem>>();
-const snapshotCache = new Map<string, Promise<Snapshot | undefined>>();
+const messageCache = new Map<string, WeakMap<IDBDatabase, Promise<ChatHistoryItem>>>();
+const snapshotCache = new Map<string, WeakMap<IDBDatabase, Promise<Snapshot | undefined>>>();
 
 /**
  * Prefetch chat messages and snapshot from IndexedDB on hover.
@@ -35,42 +35,39 @@ export function prefetchChat(database: IDBDatabase | undefined, id: string, reco
  * Get messages, using the cached promise if available from prefetch.
  */
 export async function getCachedMessages(database: IDBDatabase, id: string): Promise<ChatHistoryItem> {
-  const cached = messageCache.get(id);
-
-  if (cached) {
-    return cached;
-  }
-
-  const promise = getMessages(database, id);
-  messageCache.set(id, promise);
-
-  void promise.catch(() => {
-    if (messageCache.get(id) === promise) {
-      messageCache.delete(id);
-    }
-  });
-
-  return promise;
+  return readCached(messageCache, database, id, getMessages);
 }
 
 /**
  * Get snapshot, using the cached promise if available from prefetch.
  */
 export async function getCachedSnapshot(database: IDBDatabase, id: string): Promise<Snapshot | undefined> {
-  const cached = snapshotCache.get(id);
+  return readCached(snapshotCache, database, id, getSnapshot);
+}
+
+function readCached<T>(
+  cache: Map<string, WeakMap<IDBDatabase, Promise<T>>>,
+  database: IDBDatabase,
+  id: string,
+  read: (database: IDBDatabase, id: string) => Promise<T>,
+): Promise<T> {
+  let byDatabase = cache.get(id);
+
+  if (!byDatabase) {
+    byDatabase = new WeakMap();
+    cache.set(id, byDatabase);
+  }
+
+  const cached = byDatabase.get(database);
 
   if (cached) {
     return cached;
   }
 
-  const promise = getSnapshot(database, id);
-  snapshotCache.set(id, promise);
-
-  void promise.catch(() => {
-    if (snapshotCache.get(id) === promise) {
-      snapshotCache.delete(id);
-    }
-  });
+  const promise = read(database, id);
+  const entries = byDatabase;
+  entries.set(database, promise);
+  void promise.catch(() => entries.delete(database));
 
   return promise;
 }

@@ -20,5 +20,15 @@ export const getLanguageFromExtension = (ext: string): string => {
     md: 'plaintext',
     sh: 'bash',
   };
-  return Object.hasOwn(map, ext) ? map[ext] : 'typescript';
+
+  const extension = ext.toLowerCase();
+
+  return Object.hasOwn(map, extension) ? map[extension] : 'typescript';
 };
+
+export function getLanguageFromFilename(filePath: string): string {
+  const filename = filePath.split(/[/\\]/).pop() ?? '';
+  const dot = filename.lastIndexOf('.');
+
+  return getLanguageFromExtension(dot > 0 ? filename.slice(dot + 1) : '');
+}

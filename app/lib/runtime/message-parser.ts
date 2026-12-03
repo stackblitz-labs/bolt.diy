@@ -155,7 +155,7 @@ export class StreamingMessageParser {
                * Remove markdown code block syntax if present and file is not markdown.
                * `filePath` is optional — see the note in the streaming branch below.
                */
-              if (!currentAction.filePath?.endsWith('.md')) {
+              if (!currentAction.filePath?.toLowerCase().endsWith('.md')) {
                 content = cleanoutMarkdownSyntax(content);
                 content = cleanEscapedTags(content);
               }
@@ -187,13 +187,21 @@ export class StreamingMessageParser {
             if ('type' in currentAction && currentAction.type === 'file') {
               let content = input.slice(i);
 
+              // Retain a possible split closing tag until the next cumulative input.
+              for (let length = Math.min(content.length, ARTIFACT_ACTION_TAG_CLOSE.length - 1); length > 0; length--) {
+                if (content.endsWith(ARTIFACT_ACTION_TAG_CLOSE.slice(0, length))) {
+                  content = content.slice(0, -length);
+                  break;
+                }
+              }
+
               /*
                * `filePath` is optional: a `<boltAction type="file">` emitted without
                * one only logs a warning (see #parseActionTag) and is still streamed.
                * Dereferencing it here threw `Cannot read properties of undefined` and
                * took down the whole React tree via the error boundary.
                */
-              if (!currentAction.filePath?.endsWith('.md')) {
+              if (!currentAction.filePath?.toLowerCase().endsWith('.md')) {
                 content = cleanoutMarkdownSyntax(content);
                 content = cleanEscapedTags(content);
               }

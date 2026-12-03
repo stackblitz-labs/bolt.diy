@@ -4,7 +4,138 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { usePromptEnhancer } from './usePromptEnhancer';
 import { enhancerRequestSchema } from '~/lib/.server/api/schemas';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('ignores a superseded response and preserves user edits after reset', async () => {
+  const first = Promise.withResolvers<Response>();
+  const second = Promise.withResolvers<Response>();
+  const third = Promise.withResolvers<Response>();
+
+  const fetchMock = vi
+    .fn<(_url: string, init: RequestInit) => Promise<Response>>()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+    .mockReturnValueOnce(third.promise);
+  vi.stubGlobal('fetch', fetchMock);
+
+  const provider = { name: 'test', staticModels: [] };
+  const { result } = renderHook(usePromptEnhancer);
+  const setInput = vi.fn();
+
+  let firstRequest!: Promise<void>;
+  let secondRequest!: Promise<void>;
+
+  act(() => {
+    firstRequest = result.current.enhancePrompt('first draft', setInput, 'test', provider);
+    secondRequest = result.current.enhancePrompt('second draft', setInput, 'test', provider);
+  });
+  expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+
+  await act(async () => {
+    first.resolve(new Response('stale output'));
+    await firstRequest;
+  });
+  expect(setInput).not.toHaveBeenCalled();
+  expect(result.current.enhancingPrompt).toBe(true);
+
+  await act(async () => {
+    second.resolve(new Response('new output'));
+    await secondRequest;
+  });
+  expect(setInput).toHaveBeenCalledExactlyOnceWith('new output');
+  expect(result.current.promptEnhanced).toBe(true);
+
+  let body!: ReadableStreamDefaultController<Uint8Array>;
+  third.resolve(
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          body = controller;
+          controller.enqueue(new TextEncoder().encode('partial'));
+        },
+      }),
+    ),
+  );
+
+  let thirdRequest!: Promise<void>;
+  await act(async () => {
+    thirdRequest = result.current.enhancePrompt('third draft', setInput, 'test', provider);
+  });
+  expect(setInput).toHaveBeenLastCalledWith('partial');
+
+  act(() => result.current.resetEnhancer());
+  expect(fetchMock.mock.calls[2][1].signal?.aborted).toBe(true);
+
+  await act(async () => {
+    body.error(new Error('Stream interrupted'));
+    await thirdRequest;
+  });
+  expect(setInput).toHaveBeenCalledTimes(2);
+  expect(result.current.enhancingPrompt).toBe(false);
+  expect(result.current.promptEnhanced).toBe(false);
+});
+
+it('aborts a stalled response and clears the busy state', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+          },
+        }),
+      ),
+    ),
+  );
+
+  const { result } = renderHook(usePromptEnhancer);
+  const setInput = vi.fn();
+
+  let request!: Promise<void>;
+
+  await act(async () => {
+    request = result.current.enhancePrompt('draft', setInput, 'test', { name: 'test', staticModels: [] });
+  });
+  expect(result.current.enhancingPrompt).toBe(true);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(120_000);
+    await request;
+  });
+  expect(result.current.enhancingPrompt).toBe(false);
+  expect(result.current.promptEnhanced).toBe(false);
+});
+
+it.each([
+  ['whitespace', new TextEncoder().encode('   '), undefined],
+  ['incomplete UTF-8', Uint8Array.of(0xc3), 'draft'],
+  ['leading BOM', new TextEncoder().encode('\uFEFFtext'), '\uFEFFtext'],
+])('handles %s without publishing empty or invalid previews', async (_label, content, expected) => {
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array());
+            controller.enqueue(content);
+            controller.close();
+          },
+        }),
+      ),
+  );
+
+  const { result } = renderHook(usePromptEnhancer);
+  const setInput = vi.fn();
+  await act(async () => {
+    await result.current.enhancePrompt('draft', setInput, 'test', { name: 'test', staticModels: [] });
+  });
+  expect(setInput.mock.calls).toEqual(expected === undefined ? [] : [[expected]]);
+  expect(result.current.promptEnhanced).toBe(expected === '\uFEFFtext');
+});
 
 it('sends the selected provider and model and preserves streamed text across byte boundaries (4ac0af4, 9c84880)', async () => {
   const name = fc.stringMatching(/^[a-z][a-z0-9-]{0,20}$/);
