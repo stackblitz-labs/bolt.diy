@@ -1,16 +1,53 @@
-import { IDBFactory } from 'fake-indexeddb';
+import type { UIMessage } from 'ai';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
 import {
   createChatWithNextId,
+  deleteById,
+  getArchivedSnapshot,
   getMessages,
   getMessagesById,
   getMessagesByUrlId,
   getSelectedChatRecords,
+  getSnapshot,
   openDatabase,
   setMessages,
+  setSnapshot,
 } from './db';
 import { getMessageText } from './messageMigration';
+
+it('retains previous snapshots and selects the closest checkpoint in transcript order', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+
+  const db = (await openDatabase())!;
+  const messages: UIMessage[] = ['z-first', 'a-second', 'm-latest'].map((id) => ({ id, role: 'assistant', parts: [] }));
+
+  const snapshots = messages.map(({ id }) => ({
+    chatIndex: id,
+    files: { '/home/project/version.txt': { type: 'file' as const, content: id, isBinary: false } },
+  }));
+
+  try {
+    await setMessages(db, '1', messages);
+    await setSnapshot(db, '1', snapshots[0]);
+    await setSnapshot(db, '1', snapshots[1]);
+    await setSnapshot(db, '1', snapshots[2]);
+
+    expect(await getSnapshot(db, '1')).toEqual(snapshots[2]);
+    expect(await getArchivedSnapshot(db, '1', messages.slice(0, 1))).toEqual(snapshots[0]);
+    expect(await getArchivedSnapshot(db, '1', messages)).toEqual(snapshots[1]);
+
+    await deleteById(db, '1');
+
+    expect(await getSnapshot(db, '1')).toBeUndefined();
+    expect(await getArchivedSnapshot(db, '1', messages)).toBeUndefined();
+  } finally {
+    db.close();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('exports selected records in selection order with their original message fields', async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());

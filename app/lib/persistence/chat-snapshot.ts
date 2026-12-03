@@ -8,13 +8,11 @@ import { WORK_DIR } from '~/utils/constants';
 import { detectProjectCommands } from '~/utils/projectCommands';
 
 export function getSnapshotHistoryRange(messages: UIMessage[], snapshot: Snapshot, rewindId: string | null) {
-  const end = rewindId ? messages.findIndex((message) => message.id === rewindId) + 1 : messages.length;
+  const rewindIndex = rewindId ? messages.findIndex((message) => message.id === rewindId) : -1;
+  const end = rewindIndex >= 0 ? rewindIndex + 1 : messages.length;
   const snapshotIndex = messages.findIndex((message) => message.id === snapshot.chatIndex);
 
-  const restoresSnapshot =
-    snapshotIndex >= 0 && snapshotIndex < end && !(snapshotIndex > 0 && messages[snapshotIndex].id === rewindId);
-
-  return { end, start: restoresSnapshot ? snapshotIndex : -1 };
+  return { end, start: snapshotIndex < end ? snapshotIndex : -1 };
 }
 
 export function prepareSnapshotMessages(
