@@ -1,5 +1,5 @@
 import Cookies from 'js-cookie';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog, DialogDescription, DialogRoot, DialogTitle } from '~/components/ui/Dialog';
 import { API_KEYS_UPDATED_EVENT, type ApiKeysUpdatedDetail } from '~/lib/api/apiKeys';
 import { setSecureCookie } from '~/lib/api/secure-cookies';
@@ -12,6 +12,26 @@ import { THEMES, type Theme } from '~/types/theme';
 import { PROVIDER_LIST } from '~/utils/constants';
 
 const EMPTY_MCP_CONFIG = { mcpServers: {} };
+const SETUP_STEPS = [
+  {
+    title: 'Set up Bolt',
+    description: 'Your name is optional. You can change your name and avatar later in Settings.',
+  },
+  {
+    title: 'Connect an AI provider',
+    description:
+      'Select a provider and paste its API key. To do this later, enable the provider in Settings and add the key from the prompt box.',
+  },
+  {
+    title: 'Configure MCP servers',
+    description:
+      'Add your MCP servers as JSON. To skip this step, keep the default configuration. You can add servers later in Settings.',
+  },
+  {
+    title: 'Appearance',
+    description: 'You can change these options later in Settings.',
+  },
+];
 
 export default function OnboardingDialog({ onComplete }: { onComplete: () => void }) {
   const [step, setStep] = useState(0);
@@ -42,7 +62,6 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
   const initializeMcp = useMCPStore((store) => store.initialize);
   const updateMcpSettings = useMCPStore((store) => store.updateSettings);
   const mcpInitialized = useMCPStore((store) => store.isInitialized);
-  const stepTitles = useMemo(() => ['Your profile', 'Connect an AI provider', 'MCP servers', 'Appearance'], []);
 
   useEffect(() => {
     if (!mcpInitialized) {
@@ -106,7 +125,7 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
         const config = JSON.parse(mcpText) as MCPConfig;
 
         if (!config || typeof config.mcpServers !== 'object' || config.mcpServers === null) {
-          throw new Error('Configuration must include an mcpServers object.');
+          throw new Error('Include an mcpServers object in the JSON.');
         }
 
         setSaving(true);
@@ -150,33 +169,32 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
       >
         <div className="mb-5">
           <div className="mb-2 text-xs font-medium text-[#a09baa]">
-            Step {step + 1} of {stepTitles.length}
+            Step {step + 1} of {SETUP_STEPS.length}
           </div>
           <div className="mb-3 flex gap-1" aria-hidden="true">
-            {stepTitles.map((title, index) => (
+            {SETUP_STEPS.map(({ title }, index) => (
               <span
                 key={title}
                 className={`h-1 flex-1 rounded-full ${index <= step ? 'bg-[#8b5cf6]' : 'bg-[#393641]'}`}
               />
             ))}
           </div>
-          <DialogTitle className="text-xl font-semibold">Welcome to Bolt</DialogTitle>
+          <DialogTitle className="text-xl font-semibold">{SETUP_STEPS[step].title}</DialogTitle>
           <DialogDescription className="mt-1 text-sm !text-[#a09baa]">
-            Let’s get your workspace ready. Optional details can be left blank and changed later in Settings.
+            {SETUP_STEPS[step].description}
           </DialogDescription>
         </div>
 
         {step === 0 && (
           <div className="space-y-3">
             <label className="block text-sm font-medium" htmlFor="onboarding-name">
-              What should we call you?
+              Name
             </label>
             <input
               id="onboarding-name"
               autoFocus
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Your name"
               className="w-full rounded-md border border-[#302e39] bg-[#121116] px-3 py-2 text-sm text-[#f4f1fa] outline-none focus:border-[#8b5cf6]"
             />
             <div>
@@ -212,7 +230,7 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
                       }
 
                       if (file.size > 2 * 1024 * 1024) {
-                        setError('Choose an image smaller than 2 MB.');
+                        setError('Choose an image no larger than 2 MB.');
                         return;
                       }
 
@@ -223,10 +241,10 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
                           setAvatar(reader.result);
                           setError('');
                         } else {
-                          setError('Could not read that image.');
+                          setError('Could not read the image.');
                         }
                       };
-                      reader.onerror = () => setError('Could not read that image.');
+                      reader.onerror = () => setError('Could not read the image.');
                       reader.readAsDataURL(file);
                       event.target.value = '';
                     }}
@@ -252,10 +270,6 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
 
         {step === 1 && (
           <div className="space-y-3">
-            <p className="text-sm text-[#a09baa]">
-              Choose a provider and add its API key to start building. You can skip this and enable providers later in
-              Settings, then add their keys from the prompt box.
-            </p>
             <label className="block text-sm font-medium" htmlFor="onboarding-provider">
               AI provider
             </label>
@@ -281,7 +295,6 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
               autoComplete="new-password"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder="Paste your API key"
               className="w-full rounded-md border border-[#302e39] bg-[#121116] px-3 py-2 text-sm text-[#f4f1fa] outline-none focus:border-[#8b5cf6]"
             />
           </div>
@@ -289,9 +302,6 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
 
         {step === 2 && (
           <div className="space-y-3">
-            <p className="text-sm text-[#a09baa]">
-              Add MCP server configuration as JSON. You can leave this empty and set it up later in Settings.
-            </p>
             <label className="block text-sm font-medium" htmlFor="onboarding-mcp">
               MCP configuration
             </label>
@@ -374,7 +384,7 @@ export default function OnboardingDialog({ onComplete }: { onComplete: () => voi
             {(
               [
                 ['compactMode', 'Compact mode', 'Tighter spacing in lists'],
-                ['animatedTransitions', 'Animated transitions', 'Smooth theme switching'],
+                ['animatedTransitions', 'Animated transitions', 'Animate theme changes'],
               ] as const
             ).map(([key, label, description]) => (
               <label

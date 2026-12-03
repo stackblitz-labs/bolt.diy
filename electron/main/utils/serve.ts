@@ -55,7 +55,8 @@ export async function serveAsset(req: Request, assetsPath: string): Promise<Resp
     return;
   }
 
-  const headers = new Headers();
+  // Match the app document's policy so Chromium can start workers from these assets.
+  const headers = new Headers({ 'Cross-Origin-Embedder-Policy': 'credentialless' });
   const mimeType = mime.getType(fullPath);
 
   if (mimeType) {

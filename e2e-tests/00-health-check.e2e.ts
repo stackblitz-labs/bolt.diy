@@ -12,8 +12,8 @@ test.describe('Health Check', () => {
     try {
       const page = await context.newPage();
       await page.goto(process.env.E2E_BASE_URL || 'http://localhost:5173');
-      await expect(page.getByRole('heading', { name: 'Where ideas begin' })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'How can Bolt help you today?' })).toBeDisabled();
+      await expect(page.getByRole('heading', { name: 'Build web apps with AI' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Describe what to build or change.' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Make a Pomodoro timer' })).toBeDisabled();
     } finally {
       await context.close();
@@ -27,7 +27,7 @@ test.describe('Health Check', () => {
 
   test('opens first-run setup for a fresh browser', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('dialog', { name: 'Welcome to Bolt' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Set up Bolt' })).toBeVisible();
   });
 
   test('no console errors on load', async ({ readyPage: page }) => {

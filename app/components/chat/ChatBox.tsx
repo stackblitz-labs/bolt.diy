@@ -347,7 +347,7 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
             maxHeight: props.TEXTAREA_MAX_HEIGHT,
           }}
           placeholder={
-            props.chatMode === 'discuss' ? 'What would you like to discuss?' : 'How can Bolt help you today?'
+            props.chatMode === 'discuss' ? 'What would you like to discuss?' : 'Describe what to build or change.'
           }
           translate="no"
         />
