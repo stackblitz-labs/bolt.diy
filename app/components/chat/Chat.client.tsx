@@ -1030,6 +1030,12 @@ export const ChatImpl = memo(
       );
     };
 
+    const clearSentDraft = () => {
+      resetEnhancer();
+      setInput('');
+      removeSecureCookie(PROMPT_COOKIE_KEY);
+    };
+
     const sendMessage = async (_event: React.UIEvent, messageInput?: string) => {
       const messageContent = messageInput || input;
 
@@ -1041,6 +1047,8 @@ export const ChatImpl = memo(
         abort();
         return;
       }
+
+      resetEnhancer();
 
       let finalMessageContent = messageContent;
 
@@ -1116,14 +1124,11 @@ export const ChatImpl = memo(
                   parts: [{ type: 'text', text: assistantMessage }],
                 },
               ] as any);
-              setInput('');
-              removeSecureCookie(PROMPT_COOKIE_KEY);
+              clearSentDraft();
 
               setUploadedFiles([]);
               setImageDataList([]);
               clearTerminalContext();
-
-              resetEnhancer();
 
               textareaRef.current?.blur();
 
@@ -1143,14 +1148,11 @@ export const ChatImpl = memo(
           parts: [...createMessageParts(userMessageText, imageDataList), ...fileParts],
         } as any);
         setFakeLoading(false);
-        setInput('');
-        removeSecureCookie(PROMPT_COOKIE_KEY);
+        clearSentDraft();
 
         setUploadedFiles([]);
         setImageDataList([]);
         clearTerminalContext();
-
-        resetEnhancer();
 
         textareaRef.current?.blur();
 
@@ -1178,14 +1180,11 @@ export const ChatImpl = memo(
         void sendChatMessage((await buildUserMessage(messageText)) as any);
       }
 
-      setInput('');
-      removeSecureCookie(PROMPT_COOKIE_KEY);
+      clearSentDraft();
 
       setUploadedFiles([]);
       setImageDataList([]);
       clearTerminalContext();
-
-      resetEnhancer();
 
       textareaRef.current?.blur();
     };
@@ -1210,6 +1209,7 @@ export const ChatImpl = memo(
      * @param event - The change event from the textarea.
      */
     const onTextareaChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+      resetEnhancer();
       setInput(event.target.value);
     };
 

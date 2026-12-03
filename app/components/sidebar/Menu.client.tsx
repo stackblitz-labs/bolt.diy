@@ -155,16 +155,19 @@ export const Menu = () => {
   const loadEntries = useCallback(() => {
     if (db) {
       getAllChatRecords(db)
-        .then((list) =>
-          list
+        .then((list) => {
+          const publicIds = new Set(list.map((item) => item.urlId));
+
+          return list
             .filter((item) => item.messages?.length > 0)
             .map((item) => ({
               id: item.id,
               urlId: item.urlId || item.id,
+              useRecordId: !item.urlId && publicIds.has(item.id),
               timestamp: item.timestamp,
               description: item.description?.trim() ? item.description : getChatHistoryTitle(migrateChatMessages(item)),
-            })),
-        )
+            }));
+        })
         .then(setList)
         .catch((error) => toast.error(error.message));
     }

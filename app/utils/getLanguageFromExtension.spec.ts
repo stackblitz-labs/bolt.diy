@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { expect, it } from 'vitest';
-import { getLanguageFromExtension } from './getLanguageFromExtension';
+import { getLanguageFromExtension, getLanguageFromFilename } from './getLanguageFromExtension';
 
 it('selects a diff highlighter for each historically added language (b018742, 964e197)', () => {
   const languages = {
@@ -28,4 +28,13 @@ it('keeps unknown file extensions on the default highlighter', () => {
     }),
     { examples: [[''], ['constructor'], ['toString'], ['__proto__']] },
   );
+});
+
+it.each([
+  ['src/main.JS', 'javascript'],
+  ['src.version/py', 'typescript'],
+  ['src\\main.PY', 'python'],
+  ['.py', 'typescript'],
+])('uses the extension of the final filename in %s', (path, language) => {
+  expect(getLanguageFromFilename(path)).toBe(language);
 });

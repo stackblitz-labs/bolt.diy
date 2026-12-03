@@ -14,6 +14,22 @@ interface ExpectedResult {
 }
 
 describe('StreamingMessageParser', () => {
+  it('withholds a split closing tag from the provisional file content', () => {
+    const open = '<boltArtifact title="Project"><boltAction type="file" filePath="notes.txt">';
+    const close = '</boltAction>';
+
+    for (let split = 1; split < close.length; split++) {
+      const onActionStream = vi.fn<ActionCallback>();
+      const onActionClose = vi.fn<ActionCallback>();
+      const parser = new StreamingMessageParser({ callbacks: { onActionStream, onActionClose } });
+
+      parser.parse('message', open + 'hello' + close.slice(0, split));
+      expect(onActionStream.mock.calls[0][0].action.content).toBe('hello');
+      parser.parse('message', open + 'hello' + close + '</boltArtifact>');
+      expect(onActionClose.mock.calls[0][0].action.content).toBe('hello\n');
+    }
+  });
+
   it('closes each file action once with the same content across streaming boundaries', () => {
     const payload = fc.array(fc.stringMatching(/^[a-z0-9 ]{1,24}$/), { minLength: 1, maxLength: 5 });
     const chunkSizes = fc.array(fc.integer({ min: 1, max: 48 }), { minLength: 1, maxLength: 24 });
@@ -51,6 +67,7 @@ describe('StreamingMessageParser', () => {
         for (const [path, expected] of [
           ['example.js', code],
           ['example.md', fenced],
+          ['README.MD', fenced],
         ]) {
           const onActionClose = vi.fn<ActionCallback>();
           const parser = new StreamingMessageParser({ callbacks: { onActionClose } });

@@ -7,6 +7,7 @@ import { toast } from 'react-toastify';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatSaveQueue } from './chatSaveQueue';
 import {
+  getMessagesById,
   getMessagesByIdRaw,
   getMessagesByUrlIdRaw,
   openDatabase,
@@ -40,6 +41,7 @@ export interface ChatHistoryItem {
 export type ChatHistoryEntry = Pick<ChatHistoryItem, 'id' | 'timestamp'> & {
   urlId: string;
   description: string;
+  useRecordId?: boolean;
 };
 
 export function getChatHistoryTitle({ description, messages }: Pick<ChatHistoryItem, 'description' | 'messages'>) {
@@ -80,6 +82,8 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
   const navigate = useNavigate();
   const { id: mixedId } = useParams<{ id?: string }>();
   const [searchParams] = useSearchParams();
+  const useRecordId = searchParams.get('by') === 'record';
+  const persistenceRoute = mixedId && (useRecordId ? `record:${mixedId}` : `url:${mixedId}`);
 
   const [archivedMessages, setArchivedMessages] = useState<UIMessage[]>([]);
   const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
@@ -107,7 +111,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
   const pendingChatNavigationRef = useRef<{ id: string; urlId?: string } | undefined>(undefined);
   const [messageHistoryQueue] = useState(createChatSaveQueue);
   const messageHistoryGenerationRef = useRef(0);
-  const persistenceRouteRef = useRef(mixedId);
+  const persistenceRouteRef = useRef(persistenceRoute);
   const persistenceMountedRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -121,12 +125,12 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
   }, [messageHistoryQueue]);
 
   useLayoutEffect(() => {
-    if (persistenceRouteRef.current !== mixedId) {
-      persistenceRouteRef.current = mixedId;
+    if (persistenceRouteRef.current !== persistenceRoute) {
+      persistenceRouteRef.current = persistenceRoute;
       messageHistoryGenerationRef.current++;
       messageHistoryQueue.discardCheckpoint();
     }
-  }, [mixedId, messageHistoryQueue]);
+  }, [persistenceRoute, messageHistoryQueue]);
 
   useEffect(() => {
     let cleanup: () => void = () => undefined;
@@ -167,7 +171,9 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
         setReady(false);
       }
 
-      getCachedMessages(db, mixedId)
+      const loadMessages = useRecordId ? getMessagesById : getCachedMessages;
+
+      loadMessages(db, mixedId)
         .then(async (storedMessages) => {
           const snapshot = storedMessages ? await getCachedSnapshot(db, storedMessages.id) : undefined;
 
@@ -453,7 +459,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
     }
 
     return cleanup;
-  }, [loadHistory, mixedId, db, navigate, searchParams]); // Added db, navigate, searchParams dependencies
+  }, [loadHistory, mixedId, useRecordId, db, navigate, searchParams]);
 
   const takeSnapshot = useCallback(
     async (chatRecordId: string, chatIdx: string, files: FileMap, chatSummary?: string) => {
@@ -578,7 +584,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       }
     },
     storeMessageHistory: (messages: UIMessage[], isStreaming = false) => {
-      if (!persistenceMountedRef.current || persistenceRouteRef.current !== mixedId) {
+      if (!persistenceMountedRef.current || persistenceRouteRef.current !== persistenceRoute) {
         return Promise.resolve();
       }
 
@@ -733,12 +739,12 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
       return messageHistoryQueue.submit(persistMessageHistory, isStreaming);
     },
     duplicateCurrentChat: async (listItemId: string) => {
-      if (!db || (!mixedId && !listItemId)) {
+      if (!db || !listItemId) {
         return;
       }
 
       try {
-        const newId = await duplicateChat(db, mixedId || listItemId);
+        const newId = await duplicateChat(db, listItemId);
         navigate(`/chat/${newId}`);
         toast.success('Chat duplicated successfully');
       } catch (error) {
@@ -763,8 +769,10 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
         }
       }
     },
-    exportChat: async (id = chatUrlIdRef.current ?? mixedId ?? chatId.get()) => {
-      if (!db || !id) {
+    exportChat: async (id?: string) => {
+      const recordId = id ?? loadedChatIdRef.current ?? (useRecordId ? mixedId : undefined);
+
+      if (!db) {
         return;
       }
 
@@ -772,7 +780,13 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
        * Raw read on purpose: this is a backup, so it must reproduce the stored
        * record exactly rather than a migrated view of it.
        */
-      const chat = (await getMessagesByIdRaw(db, id)) || (await getMessagesByUrlIdRaw(db, id));
+      const chat = recordId
+        ? await getMessagesByIdRaw(db, recordId)
+        : mixedId && ((await getMessagesByUrlIdRaw(db, mixedId)) || (await getMessagesByIdRaw(db, mixedId)));
+
+      if (!chat) {
+        return;
+      }
 
       const chatData = {
         messages: chat.messages,
@@ -796,6 +810,10 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
 function navigateChat(nextId: string, navigate: NavigateFunction) {
   const url = new URL(window.location.href);
   url.pathname = `/chat/${nextId}`;
+
+  if (url.searchParams.get('by') === 'record') {
+    url.searchParams.delete('by');
+  }
 
   navigate(`${url.pathname}${url.search}${url.hash}`, { replace: true });
 }

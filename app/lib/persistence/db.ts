@@ -132,7 +132,7 @@ export async function setMessages(
 }
 
 export async function getMessages(db: IDBDatabase, id: string): Promise<ChatHistoryItem> {
-  return (await getMessagesById(db, id)) || (await getMessagesByUrlId(db, id));
+  return (await getMessagesByUrlId(db, id)) || (await getMessagesById(db, id));
 }
 
 export async function getMessagesByUrlId(db: IDBDatabase, id: string): Promise<ChatHistoryItem> {
@@ -235,11 +235,12 @@ export async function createChatWithNextId(
     const store = transaction.objectStore('chats');
 
     let created: { id: string; urlId?: string } | undefined;
-    let highestId = 0;
+    let highestId = 0n;
 
-    const usedUrlIds = new Set<string>();
+    // Primary keys and public URL IDs share the same route namespace.
+    const usedRouteIds = new Set<string>();
 
-    let scansRemaining = ensureUrlId ? 2 : 1;
+    let scansRemaining = 2;
 
     const finishScan = () => {
       scansRemaining--;
@@ -248,22 +249,28 @@ export async function createChatWithNextId(
         return;
       }
 
-      const id = String(highestId + 1);
+      let nextId = highestId + 1n;
+
+      while (usedRouteIds.has(String(nextId))) {
+        nextId++;
+      }
+
+      const id = String(nextId);
       const baseUrlId = urlId || id;
 
-      let finalUrlId = urlId;
+      let finalUrlId: string | undefined;
 
-      if (ensureUrlId) {
+      if (ensureUrlId || urlId) {
         finalUrlId = baseUrlId;
 
         let suffix = 2;
 
-        while (usedUrlIds.has(finalUrlId)) {
+        while (usedRouteIds.has(finalUrlId)) {
           finalUrlId = `${baseUrlId}-${suffix++}`;
         }
       }
 
-      store.add({
+      const request = store.add({
         id,
         messages,
         urlId: finalUrlId,
@@ -271,6 +278,7 @@ export async function createChatWithNextId(
         timestamp: new Date().toISOString(),
         metadata,
       });
+      request.onerror = () => reject(request.error);
       created = { id, urlId: finalUrlId };
     };
 
@@ -280,7 +288,18 @@ export async function createChatWithNextId(
       const cursor = idCursorRequest.result;
 
       if (cursor) {
-        highestId = Math.max(highestId, Number(cursor.key) || 0);
+        if (typeof cursor.key === 'string') {
+          usedRouteIds.add(cursor.key);
+
+          if (/^[0-9]+$/.test(cursor.key)) {
+            const numericId = BigInt(cursor.key);
+
+            if (numericId > highestId) {
+              highestId = numericId;
+            }
+          }
+        }
+
         cursor.continue();
       } else {
         finishScan();
@@ -288,25 +307,22 @@ export async function createChatWithNextId(
     };
     idCursorRequest.onerror = () => reject(idCursorRequest.error);
 
-    if (ensureUrlId) {
-      const urlIdIndex = store.index('urlId');
-      const urlIdCursorRequest = urlIdIndex.openKeyCursor();
+    const urlIdCursorRequest = store.index('urlId').openKeyCursor();
 
-      urlIdCursorRequest.onsuccess = () => {
-        const cursor = urlIdCursorRequest.result;
+    urlIdCursorRequest.onsuccess = () => {
+      const cursor = urlIdCursorRequest.result;
 
-        if (cursor) {
-          if (typeof cursor.key === 'string') {
-            usedUrlIds.add(cursor.key);
-          }
-
-          cursor.continue();
-        } else {
-          finishScan();
+      if (cursor) {
+        if (typeof cursor.key === 'string') {
+          usedRouteIds.add(cursor.key);
         }
-      };
-      urlIdCursorRequest.onerror = () => reject(urlIdCursorRequest.error);
-    }
+
+        cursor.continue();
+      } else {
+        finishScan();
+      }
+    };
+    urlIdCursorRequest.onerror = () => reject(urlIdCursorRequest.error);
 
     transaction.oncomplete = () => {
       if (created) {

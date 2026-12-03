@@ -11,7 +11,7 @@ import '~/styles/diff-view.css';
 import type { FileHistory } from '~/types/actions';
 import { getThemeMode } from '~/types/theme';
 import { diffFiles, extractRelativePath } from '~/utils/diff';
-import { getLanguageFromExtension } from '~/utils/getLanguageFromExtension';
+import { getLanguageFromFilename } from '~/utils/getLanguageFromExtension';
 
 interface CodeComparisonProps {
   beforeCode: string;
@@ -782,7 +782,7 @@ export const DiffView = memo(({ fileHistory, setFileHistory }: DiffViewProps) =>
 
   const history = fileHistory[selectedFile];
   const effectiveOriginalContent = history?.originalContent || originalContent;
-  const language = getLanguageFromExtension(selectedFile.split('.').pop() || '');
+  const language = getLanguageFromFilename(selectedFile);
 
   try {
     return (

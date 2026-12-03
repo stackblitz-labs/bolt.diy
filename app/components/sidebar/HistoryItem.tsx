@@ -1,5 +1,5 @@
 import { forwardRef, type ForwardedRef, useCallback } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { loadTranscript } from '~/components/chat/load-transcript';
 import { Checkbox } from '~/components/ui/Checkbox';
 import WithTooltip from '~/components/ui/Tooltip';
@@ -31,12 +31,18 @@ export function HistoryItem({
   onToggleSelection,
 }: HistoryItemProps) {
   const { id: urlId } = useParams();
-  const chatPath = `/chat/${item.urlId}`;
-  const isActiveChat = urlId === item.urlId || activeChatId === item.id;
+  const [searchParams] = useSearchParams();
+  const chatPath = `/chat/${item.urlId}${item.useRecordId ? '?by=record' : ''}`;
+
+  const isActiveChat =
+    activeChatId === item.id || (urlId === item.urlId && (searchParams.get('by') === 'record') === !!item.useRecordId);
 
   const prefetch = () => {
     if (!selectionMode && !isActiveChat) {
-      prefetchChat(db, item.urlId || item.id, item.id);
+      if (!item.useRecordId) {
+        prefetchChat(db, item.urlId, item.id);
+      }
+
       void loadTranscript().catch(() => undefined);
     }
   };

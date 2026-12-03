@@ -1,8 +1,39 @@
 import { IDBFactory } from 'fake-indexeddb';
 import fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
-import { createChatWithNextId, getMessagesById, getMessagesByUrlId, openDatabase, setMessages } from './db';
+import {
+  createChatWithNextId,
+  getMessages,
+  getMessagesById,
+  getMessagesByUrlId,
+  openDatabase,
+  setMessages,
+} from './db';
 import { getMessageText } from './messageMigration';
+
+it('keeps existing public URLs reachable and reserves both kinds of route IDs for new chats', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+
+  const db = (await openDatabase())!;
+
+  try {
+    await setMessages(db, '1', [], '2');
+    await setMessages(db, '2', [], '3');
+
+    expect((await getMessages(db, '2')).id).toBe('1');
+    expect((await getMessagesById(db, '2')).id).toBe('2');
+    expect(await createChatWithNextId(db, [], '1')).toEqual({ id: '4', urlId: '1-2' });
+    expect(await createChatWithNextId(db, [], '4')).toEqual({ id: '5', urlId: '4-2' });
+    expect((await getMessages(db, '4')).id).toBe('4');
+    expect((await getMessages(db, '4-2')).id).toBe('5');
+
+    await setMessages(db, '9007199254740992', []);
+    expect(await createChatWithNextId(db, [])).toEqual({ id: '9007199254740993' });
+  } finally {
+    db.close();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('allocates collision-free record IDs and URLs for concurrent imports (62fd5ad)', async () => {
   const slug = fc.stringMatching(/^[a-z][a-z0-9]{0,15}$/);

@@ -6,7 +6,7 @@ import {
   chatId as chatIdStore,
   db,
   description as descriptionStore,
-  getMessages,
+  getMessagesById,
   invalidateChatCache,
   updateChatDescription,
 } from '~/lib/persistence';
@@ -69,7 +69,7 @@ export function useEditChatDescription({
     }
 
     try {
-      const chat = await getMessages(db, chatId);
+      const chat = await getMessagesById(db, chatId);
       return chat?.description || initialDescription;
     } catch (error) {
       console.error('Failed to fetch latest description:', error);
