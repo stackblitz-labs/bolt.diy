@@ -20,6 +20,10 @@ export interface FolderNode extends BaseNode {
   kind: 'folder';
 }
 
+export function getFileTreeRowPadding(depth: number) {
+  return 6 + depth * 8;
+}
+
 export function buildFileList(
   files: FileMap,
   rootFolder = '/',

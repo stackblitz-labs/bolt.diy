@@ -12,6 +12,7 @@ import { THEMES, type Theme } from '~/types/theme';
 import { PROVIDER_LIST } from '~/utils/constants';
 
 const EMPTY_MCP_CONFIG = { mcpServers: {} };
+
 const SETUP_STEPS = [
   {
     title: 'Set up Bolt',

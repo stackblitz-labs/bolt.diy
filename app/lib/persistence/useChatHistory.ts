@@ -3,12 +3,8 @@ import { atom } from 'nanostores';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams, type NavigateFunction } from 'react-router';
 import { toast } from 'react-toastify';
-import {
-  buildSnapshotTree,
-  getRestoredProjectCommands,
-  getSnapshotHistoryRange,
-  prepareSnapshotMessages,
-} from './chat-snapshot';
+import { getRestoredProjectCommands, getSnapshotHistoryRange, prepareSnapshotMessages } from './chat-snapshot';
+import { restoreSnapshotFiles, serializeFilesystemTransition } from './chat-workspace';
 import { getCachedMessages, getCachedSnapshot, invalidateChatCache } from './chatCache';
 import { createChatSaveQueue } from './chatSaveQueue';
 import {
@@ -29,8 +25,6 @@ import type { Snapshot } from './types';
 import type { FileMap } from '~/lib/stores/files';
 import { logStore } from '~/lib/stores/logs'; // Import logStore
 import { workbenchStore } from '~/lib/stores/workbench';
-import { webcontainer } from '~/lib/webcontainer';
-import { markWorkspaceUsed } from '~/lib/webcontainer/workspace-usage';
 import { MODEL_REGEX, PROVIDER_REGEX } from '~/utils/constants';
 import { downloadBlob } from '~/utils/downloadBlob';
 import type { ProjectCommands } from '~/utils/projectCommands';
@@ -71,18 +65,6 @@ chatId.listen(() => {
 });
 export const description = atom<string | undefined>(undefined);
 export const chatMetadata = atom<IChatMetadata | undefined>(undefined);
-
-let filesystemTransitionQueue: Promise<void> = Promise.resolve();
-
-function serializeFilesystemTransition<T>(operation: () => Promise<T>): Promise<T> {
-  const transition = filesystemTransitionQueue.then(operation, operation);
-  filesystemTransitionQueue = transition.then(
-    () => undefined,
-    () => undefined,
-  );
-
-  return transition;
-}
 
 export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean } = {}) {
   const navigate = useNavigate();
@@ -255,7 +237,7 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
             }
 
             if (range.start >= 0 && replaceProject) {
-              await restoreSnapshot(validSnapshot, isCurrentLoad);
+              await restoreSnapshotFiles(validSnapshot, isCurrentLoad);
 
               if (!isCurrentLoad()) {
                 return;
@@ -397,7 +379,6 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
         summary: chatSummary,
       };
 
-      // localStorage.setItem(`snapshot:${id}`, JSON.stringify(snapshot)); // Remove localStorage usage
       try {
         await setSnapshot(db, chatRecordId, snapshot);
       } catch (error) {
@@ -408,36 +389,6 @@ export function useChatHistory({ loadHistory = true }: { loadHistory?: boolean }
     },
     [db],
   );
-
-  const restoreSnapshot = useCallback(async (snapshot: Snapshot, isCurrentLoad: () => boolean) => {
-    const entries = Object.entries(snapshot.files ?? {});
-
-    if (!entries.some(([, entry]) => entry)) {
-      return;
-    }
-
-    await serializeFilesystemTransition(async () => {
-      if (!isCurrentLoad()) {
-        return;
-      }
-
-      const container = await webcontainer;
-
-      if (!isCurrentLoad()) {
-        return;
-      }
-
-      const { tree, restoredFiles } = buildSnapshotTree(entries, container.workdir);
-
-      // A single mount avoids one filesystem round trip per entry.
-      markWorkspaceUsed(container);
-      await container.mount(tree);
-
-      if (isCurrentLoad()) {
-        workbenchStore.files.set({ ...workbenchStore.files.get(), ...restoredFiles });
-      }
-    });
-  }, []);
 
   return {
     ready,

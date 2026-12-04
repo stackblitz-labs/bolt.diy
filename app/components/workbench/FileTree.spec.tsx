@@ -1,20 +1,48 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import fc from 'fast-check';
 import { expect, it, vi } from 'vitest';
 import { FileTree } from './FileTree';
 import type { FileMap } from '~/lib/stores/files';
+import { workbenchStore } from '~/lib/stores/workbench';
 
 vi.mock('~/lib/stores/workbench', () => ({
   workbenchStore: {
-    files: { get: () => ({}) },
+    files: { get: vi.fn(() => ({})) },
     isFolderLocked: () => ({ isLocked: false }),
     isFileLocked: () => ({ locked: false }),
+    lockFile: vi.fn(() => true),
+    unlockFile: vi.fn(() => true),
+    lockFolder: vi.fn(() => true),
+    unlockFolder: vi.fn(() => true),
   },
 }));
 
 const rootFolder = '/home/project';
 const file = { type: 'file', content: '', isBinary: false } as const;
 const label = fc.stringMatching(/^[a-z][a-z0-9]{0,16}$/);
+
+it.each([
+  ['Lock File', 'example.txt', 'lockFile'],
+  ['Unlock File', 'example.txt', 'unlockFile'],
+  ['Lock Folder', 'example-folder', 'lockFolder'],
+  ['Unlock Folder', 'example-folder', 'unlockFolder'],
+] as const)('runs %s against the selected path', (menuLabel, name, method) => {
+  const files: FileMap = {
+    [`${rootFolder}/example.txt`]: file,
+    [`${rootFolder}/example-folder`]: { type: 'folder' },
+  };
+  vi.mocked(workbenchStore.files.get).withImplementation(
+    () => files,
+    () => {
+      render(<FileTree files={files} rootFolder={rootFolder} hideRoot />);
+    },
+  );
+
+  fireEvent.contextMenu(screen.getByText(name));
+  fireEvent.click(screen.getByRole('menuitem', { name: menuLabel }));
+
+  expect(workbenchStore[method]).toHaveBeenCalledWith(`${rootFolder}/${name}`);
+});
 
 it('renders folders before files and keeps every subtree contiguous regardless of insertion order (fb2d957)', () => {
   fc.assert(
