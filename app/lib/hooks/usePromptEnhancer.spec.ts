@@ -1,8 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import fc from 'fast-check';
+import { toast } from 'react-toastify';
 import { afterEach, expect, it, vi } from 'vitest';
 import { usePromptEnhancer } from './usePromptEnhancer';
 import { enhancerRequestSchema } from '~/lib/.server/api/schemas';
+
+vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -259,6 +262,57 @@ it('restores the draft when enhancement fails before or during streaming', async
         ],
         numRuns: 25,
       },
+    );
+  } finally {
+    unmount();
+  }
+});
+
+it('reports rate limits consistently for HTTP errors and arbitrarily chunked stream markers (6074e37)', async () => {
+  const marker = '\u0000bolt-prompt-enhancer-rate-limited\u0000';
+  const { result, unmount } = renderHook(usePromptEnhancer);
+
+  try {
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 1, max: marker.length }), fc.boolean(), async (chunkSize, streamed) => {
+        vi.mocked(toast.error).mockClear();
+
+        const draft = `draft ${chunkSize}`;
+        const setInput = vi.fn();
+
+        const response = streamed
+          ? new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  const bytes = new TextEncoder().encode(marker);
+
+                  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+                    controller.enqueue(bytes.slice(offset, offset + chunkSize));
+                  }
+
+                  controller.close();
+                },
+              }),
+            )
+          : Response.json({ message: 'Too many requests' }, { status: 429 });
+
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async () => response),
+        );
+
+        await act(async () => {
+          await result.current.enhancePrompt(draft, setInput, 'test', { name: 'test', staticModels: [] });
+        });
+
+        expect(setInput).toHaveBeenLastCalledWith(draft);
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+          'Prompt enhancement rate limited. Please try again shortly.',
+        );
+        expect(result.current.enhancingPrompt).toBe(false);
+        expect(result.current.promptEnhanced).toBe(false);
+      }),
+      { numRuns: 20 },
     );
   } finally {
     unmount();

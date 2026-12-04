@@ -9,6 +9,12 @@ const { streamText } = vi.hoisted(() => ({
   streamText: vi.fn(
     async (_options: { messages: AnyMessage[]; apiKeys: Record<string, string>; options: { system: string } }) => ({
       textStream: 'Enhanced prompt',
+      fullStream: new ReadableStream<unknown>({
+        start(controller) {
+          controller.enqueue({ type: 'text-delta', text: 'Enhanced prompt' });
+          controller.close();
+        },
+      }),
     }),
   ),
 }));
@@ -43,5 +49,41 @@ it('routes enhancement to the selected model with enhancement-only instructions 
       expect(options.apiKeys).toEqual({ [provider]: 'cookie-key' });
       expect(options.options.system).toMatch(/only contain the enhanced prompt text/i);
     }),
+  );
+});
+
+it('preserves provider rate limits in the enhancement stream (6074e37)', async () => {
+  const failure = fc.oneof(
+    fc.constant({ statusCode: 429, message: 'provider busy' }),
+    fc.constant({ statusCode: 503, message: 'rate limit exceeded' }),
+    fc.constant({ statusCode: undefined, message: 'Too many requests' }),
+    fc.constant({ statusCode: undefined, message: 'provider returned 429' }),
+  );
+
+  await fc.assert(
+    fc.asyncProperty(failure, async ({ statusCode, message }) => {
+      const error = Object.assign(new Error(message), { statusCode });
+      streamText.mockResolvedValueOnce({
+        textStream: '',
+        fullStream: new ReadableStream<unknown>({
+          start(controller) {
+            controller.enqueue({ type: 'error', error });
+            controller.close();
+          },
+        }),
+      });
+
+      const request = new Request('http://localhost/api/enhancer', {
+        method: 'POST',
+        body: JSON.stringify({ message: 'Improve this prompt', model: 'test', provider: { name: 'test' } }),
+      });
+
+      const response = await action({ request, context: {} } as ActionFunctionArgs);
+      const stream = await response.text();
+
+      expect(response.status).toBe(200);
+      expect(stream).toContain('\u0000bolt-prompt-enhancer-rate-limited\u0000');
+    }),
+    { numRuns: 12 },
   );
 });

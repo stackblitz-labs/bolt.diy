@@ -38,3 +38,40 @@ it.each([
 ])('uses the extension of the final filename in %s', (path, language) => {
   expect(getLanguageFromFilename(path)).toBe(language);
 });
+
+it('detects the final file extension across nested paths and casing (1c782ce)', () => {
+  const supported = {
+    js: 'javascript',
+    jsx: 'jsx',
+    ts: 'typescript',
+    tsx: 'tsx',
+    json: 'json',
+    html: 'html',
+    css: 'css',
+    py: 'python',
+    java: 'java',
+    rb: 'ruby',
+    cpp: 'cpp',
+    c: 'c',
+    cs: 'csharp',
+    go: 'go',
+    rs: 'rust',
+    php: 'php',
+    swift: 'swift',
+    md: 'plaintext',
+    sh: 'bash',
+  };
+
+  const folder = fc.stringMatching(/^[a-z][a-z0-9-]{0,10}$/);
+  const filename = fc.stringMatching(/^[a-z][a-z0-9-]{0,10}$/);
+  const language = fc.constantFrom(...Object.entries(supported));
+
+  fc.assert(
+    fc.property(folder, filename, language, fc.boolean(), (folder, filename, [extension, expected], windowsPath) => {
+      const separator = windowsPath ? '\\' : '/';
+      const path = [folder, 'version.with.dots', `${filename}.source.${extension.toUpperCase()}`].join(separator);
+
+      expect(getLanguageFromFilename(path)).toBe(expected);
+    }),
+  );
+});
