@@ -21,6 +21,8 @@ export const SendButton = ({ show, isStreaming, disabled, onClick }: SendButtonP
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 10 }}
           disabled={disabled}
+          aria-label={isStreaming ? 'Stop generation' : 'Send message'}
+          title={isStreaming ? 'Stop generation' : 'Send message'}
           onClick={(event) => {
             event.preventDefault();
 

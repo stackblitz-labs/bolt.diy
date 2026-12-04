@@ -738,6 +738,10 @@ export const ChatImpl = memo(
     };
 
     const sendMessage = async (_event: React.UIEvent, messageInput?: string) => {
+      if (enhancingPrompt) {
+        return;
+      }
+
       const messageContent = messageInput || input;
 
       if (!messageContent?.trim() && uploadedFiles.length === 0 && terminalContexts.length === 0) {
@@ -986,7 +990,15 @@ export const ChatImpl = memo(
           onTextareaChange(e);
           debouncedCachePrompt(e);
         }}
-        handleStop={abort}
+        handleStop={() => {
+          if (enhancingPrompt) {
+            resetEnhancer();
+          }
+
+          if (isLoading || fakeLoading) {
+            abort();
+          }
+        }}
         description={description}
         importChat={importChat}
         exportChat={exportChat}

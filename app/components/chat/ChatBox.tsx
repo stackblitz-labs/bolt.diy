@@ -335,6 +335,11 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
               return;
             }
 
+            if (props.enhancingPrompt) {
+              props.handleStop?.();
+              return;
+            }
+
             props.handleSendMessage?.(event);
           }}
           value={props.input}
@@ -357,13 +362,14 @@ export const ChatBox: React.FC<ChatBoxProps> = (props) => {
               show={
                 props.input.length > 0 ||
                 props.isStreaming ||
+                props.enhancingPrompt ||
                 props.uploadedFiles.length > 0 ||
                 attachedTerminalContexts.length > 0
               }
-              isStreaming={props.isStreaming}
+              isStreaming={props.isStreaming || props.enhancingPrompt}
               disabled={!props.providerList || props.providerList.length === 0}
               onClick={(event) => {
-                if (props.isStreaming) {
+                if (props.isStreaming || props.enhancingPrompt) {
                   props.handleStop?.();
                   return;
                 }
