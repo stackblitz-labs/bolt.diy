@@ -5,6 +5,7 @@ import { createScopedLogger } from '~/utils/logger';
 
 const logger = createScopedLogger('usePromptEnhancement');
 const RESPONSE_IDLE_TIMEOUT_MS = 120_000;
+const RATE_LIMIT_STREAM_MARKER = '\u0000bolt-prompt-enhancer-rate-limited\u0000';
 
 export function usePromptEnhancer() {
   const [enhancingPrompt, setEnhancingPrompt] = useState(false);
@@ -92,6 +93,15 @@ export function usePromptEnhancer() {
 
           const text = decoder.decode(next.value, { stream: true });
           enhancedInput += text;
+
+          if (enhancedInput.includes(RATE_LIMIT_STREAM_MARKER)) {
+            const error = new Error('Prompt enhancement rate limited. Please try again shortly.') as Error & {
+              statusCode?: number;
+            };
+            error.statusCode = 429;
+            throw error;
+          }
+
           hasContent ||= text.trim().length > 0;
 
           if (text && hasContent) {
