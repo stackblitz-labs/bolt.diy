@@ -181,6 +181,10 @@ export default defineConfig((config) => {
         'react-icons/fa',
         'react-icons/si',
         'react-icons/tb',
+        'prettier/standalone',
+        'prettier/plugins/babel',
+        'prettier/plugins/estree',
+        'prettier/plugins/typescript',
       ],
     },
     environments: {
