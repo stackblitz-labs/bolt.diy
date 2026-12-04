@@ -80,3 +80,36 @@ it('keeps IME and newline keystrokes in the composer during idle and streaming s
     unmount();
   }
 });
+
+it('uses the send control to cancel prompt enhancement and never sends during it (799a6a0)', () => {
+  const send = vi.fn();
+  const stop = vi.fn();
+  const { container, rerender, unmount } = render(<ChatBox {...props} handleSendMessage={send} handleStop={stop} />);
+
+  try {
+    fc.assert(
+      fc.property(fc.boolean(), fc.boolean(), (isStreaming, enhancingPrompt) => {
+        send.mockClear();
+        stop.mockClear();
+        rerender(
+          <ChatBox
+            {...props}
+            isStreaming={isStreaming}
+            enhancingPrompt={enhancingPrompt}
+            handleSendMessage={send}
+            handleStop={stop}
+          />,
+        );
+
+        const input = container.querySelector('textarea')!;
+        fireEvent.keyDown(input, { key: 'Enter', cancelable: true });
+
+        const canceling = isStreaming || enhancingPrompt;
+        expect(send).toHaveBeenCalledTimes(canceling ? 0 : 1);
+        expect(stop).toHaveBeenCalledTimes(canceling ? 1 : 0);
+      }),
+    );
+  } finally {
+    unmount();
+  }
+});

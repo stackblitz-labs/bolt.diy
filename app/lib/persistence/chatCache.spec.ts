@@ -98,6 +98,39 @@ describe('chatCache', () => {
     expect(dbModule.getSnapshot).toHaveBeenCalledTimes(4);
   });
 
+  it('keeps identical chat IDs isolated across any set of database connections (6138a43)', async () => {
+    const records = fc.uniqueArray(fc.stringMatching(/^[a-z][a-z0-9]{0,10}$/), { minLength: 2, maxLength: 8 });
+
+    await fc.assert(
+      fc.asyncProperty(records, async (recordIds) => {
+        invalidateChatCache();
+        vi.clearAllMocks();
+
+        const databases = recordIds.map(() => ({}) as IDBDatabase);
+
+        const messages = new Map(
+          databases.map((db, index) => [
+            db,
+            { id: 'shared-id', messages: [], description: recordIds[index], timestamp: 'now' },
+          ]),
+        );
+
+        const snapshots = new Map(databases.map((db, index) => [db, { chatIndex: recordIds[index], files: {} }]));
+        vi.mocked(dbModule.getMessages).mockImplementation(async (db) => messages.get(db)!);
+        vi.mocked(dbModule.getSnapshot).mockImplementation(async (db) => snapshots.get(db)!);
+
+        for (const [index, db] of databases.entries()) {
+          await expect(getCachedMessages(db, 'shared-id')).resolves.toBe(messages.get(db));
+          await expect(getCachedSnapshot(db, 'shared-id')).resolves.toBe(snapshots.get(db));
+          expect((await getCachedMessages(db, 'shared-id')).description).toBe(recordIds[index]);
+        }
+
+        expect(dbModule.getMessages).toHaveBeenCalledTimes(databases.length);
+        expect(dbModule.getSnapshot).toHaveBeenCalledTimes(databases.length);
+      }),
+    );
+  });
+
   it('does nothing when prefetching with undefined database or id', () => {
     prefetchChat(undefined, 'c1');
     prefetchChat(fakeDb, '');
