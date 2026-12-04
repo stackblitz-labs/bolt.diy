@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'react-toastify';
 import type { ProviderInfo } from '~/types/model';
 import { createScopedLogger } from '~/utils/logger';
 
@@ -52,7 +53,26 @@ export function usePromptEnhancer() {
       request.signal.throwIfAborted();
 
       if (!response.ok || !response.body) {
-        throw new Error(`Prompt enhancement failed (HTTP ${response.status})`);
+        let message = `Prompt enhancement failed (HTTP ${response.status})`;
+
+        try {
+          const responseBody: unknown = await response.json();
+
+          if (
+            typeof responseBody === 'object' &&
+            responseBody !== null &&
+            'message' in responseBody &&
+            typeof responseBody.message === 'string'
+          ) {
+            message = responseBody.message;
+          }
+        } catch {
+          // Keep the HTTP status message when the endpoint did not return JSON.
+        }
+
+        const error = new Error(message) as Error & { statusCode?: number };
+        error.statusCode = response.status;
+        throw error;
       }
 
       const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -92,9 +112,21 @@ export function usePromptEnhancer() {
       }
     } catch (error) {
       if (activeRequest.current === request) {
+        const wasAborted = request.signal.aborted;
         request.abort();
         setInput(input);
         logger.error(error);
+
+        if (!wasAborted) {
+          const statusCode = (error as { statusCode?: number })?.statusCode;
+          const message = error instanceof Error ? error.message : 'Please try again.';
+
+          toast.error(
+            statusCode === 429 || /rate limit|too many requests/i.test(message)
+              ? 'Prompt enhancement rate limited. Please try again shortly.'
+              : `Unable to enhance prompt: ${message}`,
+          );
+        }
       }
     } finally {
       clearTimeout(idleTimer);
