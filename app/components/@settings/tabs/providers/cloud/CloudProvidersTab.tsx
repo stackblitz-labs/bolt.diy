@@ -26,6 +26,7 @@ type ProviderName =
   | 'Groq'
   | 'HuggingFace'
   | 'Hyperbolic'
+  | 'Inference.net'
   | 'Mistral'
   | 'OpenAI'
   | 'OpenRouter'
@@ -44,6 +45,7 @@ const PROVIDER_ICONS: Record<ProviderName, IconType> = {
   Groq: BsCloud,
   HuggingFace: SiHuggingface,
   Hyperbolic: TbCloudComputing,
+  'Inference.net': TbCloudComputing,
   Mistral: TbBrain,
   OpenAI: BsRobot,
   OpenRouter: FaCloud,

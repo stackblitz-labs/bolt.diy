@@ -9,6 +9,7 @@ import GoogleProvider from './providers/google';
 import GroqProvider from './providers/groq';
 import HuggingFaceProvider from './providers/huggingface';
 import HyperbolicProvider from './providers/hyperbolic';
+import InferenceNetProvider from './providers/inference-net';
 import LMStudioProvider from './providers/lmstudio';
 import MistralProvider from './providers/mistral';
 import MoonshotProvider from './providers/moonshot';
@@ -31,6 +32,7 @@ export {
   GroqProvider,
   HuggingFaceProvider,
   HyperbolicProvider,
+  InferenceNetProvider,
   MistralProvider,
   MoonshotProvider,
   OllamaProvider,

@@ -687,6 +687,46 @@ export const PROVIDER_METADATA = {
       },
     ],
   },
+  InferenceNet: {
+    name: 'Inference.net',
+
+    getApiKeyLink: 'https://inference.net/dashboard/api-keys',
+
+    config: {
+      apiTokenKey: 'INFERENCE_API_KEY',
+    },
+
+    staticModels: [
+      {
+        name: 'deepseek-v4.1-flash-1017',
+        label: 'DeepSeek V4.1 Flash',
+        provider: 'Inference.net',
+        maxTokenAllowed: 1040000,
+        maxCompletionTokens: 393216,
+      },
+      {
+        name: 'glm-5.3',
+        label: 'GLM-5.3',
+        provider: 'Inference.net',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 943718,
+      },
+      {
+        name: 'moonshotai/kimi-k3.1-pro',
+        label: 'Kimi K3.1 Pro',
+        provider: 'Inference.net',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 1048576,
+      },
+      {
+        name: 'inference-net/schematron-v2-turbo',
+        label: 'Schematron V2 Turbo',
+        provider: 'Inference.net',
+        maxTokenAllowed: 128000,
+        maxCompletionTokens: 8192,
+      },
+    ],
+  },
   LMStudio: {
     name: 'LMStudio',
 
