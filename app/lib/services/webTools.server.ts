@@ -15,7 +15,7 @@ const SEARCH_ENDPOINT = 'https://html.duckduckgo.com/html/';
 
 const FETCH_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (compatible; bolt.diy/1.0; +https://github.com/stackblitz-labs/bolt.diy)',
-  Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9',
+  Accept: 'text/html,application/xhtml+xml,text/markdown,text/plain;q=0.9',
   'Accept-Language': 'en-US,en;q=0.5',
 };
 
@@ -26,6 +26,9 @@ export interface WebFetchResult {
   sourceUrl: string;
   finalUrl: string;
   truncated: boolean;
+
+  /** Present when more content follows; pass it as `offset` to read the next window. */
+  nextOffset?: number;
 }
 
 export interface WebSearchResult {
@@ -186,7 +189,7 @@ function extractTextContent(html: string): string {
     .trim();
 }
 
-export async function webFetch(input: string): Promise<WebFetchResult> {
+export async function webFetch(input: string, offset = 0): Promise<WebFetchResult> {
   const source = validatePublicHttpUrl(input);
 
   let current = source;
@@ -238,8 +241,10 @@ export async function webFetch(input: string): Promise<WebFetchResult> {
     }
 
     const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+    const isHtml = contentType.includes('text/html');
+    const isPlainText = contentType.includes('text/plain') || contentType.includes('text/markdown');
 
-    if (!contentType.includes('text/html') && !contentType.includes('text/plain')) {
+    if (!isHtml && !isPlainText) {
       await response.body?.cancel();
       throw new Error('URL must point to an HTML or text page');
     }
@@ -252,18 +257,27 @@ export async function webFetch(input: string): Promise<WebFetchResult> {
     }
 
     const read = await readBounded(response, MAX_FETCH_BYTES);
-    const title = extractTitle(read.text);
-    const description = extractMetaDescription(read.text);
-    const fullContent = extractTextContent(read.text);
-    const truncated = read.truncated || fullContent.length > MAX_FETCH_CHARS;
+
+    /*
+     * Plain text and Markdown (e.g. llms.txt) are returned as written: stripping
+     * tags would delete their HTML code examples, and collapsing whitespace would
+     * flatten their headings, lists and code blocks.
+     */
+    const title = isHtml ? extractTitle(read.text) : '';
+    const description = isHtml ? extractMetaDescription(read.text) : '';
+    const fullContent = isHtml ? extractTextContent(read.text) : read.text.replace(/\r\n?/g, '\n');
+    const content = fullContent.slice(offset, offset + MAX_FETCH_CHARS);
+    const end = offset + content.length;
+    const hasMore = end < fullContent.length;
 
     return {
       title: title.slice(0, 500),
       description: description.slice(0, 1_000),
-      content: truncated ? `${fullContent.slice(0, MAX_FETCH_CHARS)}...` : fullContent,
+      content,
       sourceUrl: source.href,
       finalUrl: current.href,
-      truncated,
+      truncated: hasMore || read.truncated,
+      ...(hasMore ? { nextOffset: end } : {}),
     };
   } catch (error) {
     if (controller.signal.aborted) {

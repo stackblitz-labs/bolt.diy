@@ -143,8 +143,12 @@ export const projectToolDefinitions = {
     }),
   },
   web_fetch: {
-    description: 'Fetch readable public content at a URL.',
-    inputSchema: z.strictObject({ url: z.string().min(1).max(2048) }),
+    description:
+      'Fetch readable public content at a URL. Returns up to 8,000 characters per call; when the result includes nextOffset, call again with that offset to read the rest.',
+    inputSchema: z.strictObject({
+      url: z.string().min(1).max(2048),
+      offset: z.number().int().min(0).max(1_000_000).optional(),
+    }),
   },
 } satisfies Record<ProjectToolName, { description: string; inputSchema: z.ZodType }>;
 
