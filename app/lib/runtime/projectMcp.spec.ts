@@ -810,3 +810,27 @@ describe('targeted project file edits', () => {
     );
   });
 });
+
+describe('web tools', () => {
+  it('forwards a web_fetch offset to the server route', async () => {
+    const upstream = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({ success: true, data: { content: 'rest of the page', truncated: false } }),
+    );
+    vi.stubGlobal('fetch', upstream);
+
+    try {
+      bridge = await createProjectMcpBridge();
+
+      const result = await bridge.callTool('web_fetch', { url: 'https://example.com/llms.txt', offset: 8_000 });
+
+      expect(result.structuredContent).toEqual({ content: 'rest of the page', truncated: false });
+      expect(upstream).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toEqual({
+        url: 'https://example.com/llms.txt',
+        offset: 8_000,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

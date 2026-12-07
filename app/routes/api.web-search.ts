@@ -16,7 +16,12 @@ const searchRequestSchema = z
   })
   .strict();
 
-const fetchRequestSchema = z.object({ url: z.string().min(1).max(2_048) }).strict();
+const fetchRequestSchema = z
+  .object({
+    url: z.string().min(1).max(2_048),
+    offset: z.number().int().min(0).max(1_000_000).optional(),
+  })
+  .strict();
 
 function bodyError(message: string, status: number): Response {
   return Response.json({ error: message }, { status });
@@ -167,7 +172,7 @@ export async function action({ request, context }: ActionFunctionArgs) {
       return rateLimitResponse;
     }
 
-    const data = await webFetch(parsed.data.url);
+    const data = await webFetch(parsed.data.url, parsed.data.offset);
 
     return Response.json({ success: true, data });
   } catch (error) {

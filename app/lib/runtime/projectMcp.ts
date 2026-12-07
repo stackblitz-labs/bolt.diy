@@ -910,12 +910,12 @@ export async function createProjectMcpBridge() {
     }
   });
 
-  server.registerTool('web_fetch', projectToolDefinitions.web_fetch, async ({ url }, extra) => {
+  server.registerTool('web_fetch', projectToolDefinitions.web_fetch, async ({ url, offset }, extra) => {
     try {
       const response = await fetch('/api/web-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, offset }),
         signal: extra.signal,
       });
 
