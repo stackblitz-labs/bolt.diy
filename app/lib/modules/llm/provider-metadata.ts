@@ -1101,6 +1101,69 @@ export const PROVIDER_METADATA = {
       },
     ],
   },
+  BF16: {
+    name: 'BF16',
+
+    getApiKeyLink: 'https://bf16.ai/dashboard/keys',
+
+    config: {
+      baseUrlKey: 'BF16_API_BASE_URL',
+      apiTokenKey: 'BF16_API_KEY',
+      baseUrl: 'https://api.bf16.ai/v1',
+    },
+
+    staticModels: [
+      {
+        name: 'deepseek/deepseek-v4.1-flash-uncensored',
+        label: 'DeepSeek V4.1 Flash Uncensored (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 130000,
+      },
+      {
+        name: 'deepseek/deepseek-v4.1-flash-uncensored-fast',
+        label: 'DeepSeek V4.1 Flash Uncensored Fast (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 130000,
+      },
+      {
+        name: 'zai-org/glm-5.3-uncensored',
+        label: 'GLM-5.3 Flagship Uncensored (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 131072,
+      },
+      {
+        name: 'zai-org/glm-5.3-flash-uncensored',
+        label: 'GLM-5.3 Flash Vision Uncensored (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 131072,
+      },
+      {
+        name: 'moonshotai/kimi-k3.1-pro-uncensored',
+        label: 'Kimi K3.1 Pro Uncensored (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 131072,
+      },
+      {
+        name: 'qwen/qwen4-35b-a3b-uncensored',
+        label: 'Qwen4 35B-A3B Uncensored (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 131072,
+      },
+      {
+        name: 'bf16/auto',
+        label: 'bf16/auto Smart Router (1M)',
+        provider: 'BF16',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 65536,
+      },
+    ],
+  },
 } satisfies Record<string, ProviderMetadata>;
 
 export const PROVIDER_LIST: ProviderMetadata[] = Object.values(PROVIDER_METADATA);
