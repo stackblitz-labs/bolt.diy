@@ -13,6 +13,7 @@ import LMStudioProvider from './providers/lmstudio';
 import MistralProvider from './providers/mistral';
 import MoonshotProvider from './providers/moonshot';
 import OllamaProvider from './providers/ollama';
+import VercelAIGatewayProvider from './providers/vercel-ai-gateway';
 import OpenRouterProvider from './providers/open-router';
 import OpenAIProvider from './providers/openai';
 import OpenAILikeProvider from './providers/openai-like';
@@ -35,6 +36,7 @@ export {
   MoonshotProvider,
   OllamaProvider,
   OpenAIProvider,
+  VercelAIGatewayProvider,
   OpenRouterProvider,
   OpenAILikeProvider,
   PerplexityProvider,

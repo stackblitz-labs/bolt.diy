@@ -935,6 +935,39 @@ export const PROVIDER_METADATA = {
       { name: 'o1-mini', label: 'o1-mini', provider: 'OpenAI', maxTokenAllowed: 128000, maxCompletionTokens: 65000 },
     ],
   },
+  VercelAIGateway: {
+    name: 'VercelAIGateway',
+
+    getApiKeyLink: 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys',
+
+    config: {
+      apiTokenKey: 'AI_GATEWAY_API_KEY',
+    },
+
+    staticModels: [
+      {
+        name: 'anthropic/claude-sonnet-4.5',
+        label: 'Claude Sonnet 4.5 (Vercel AI Gateway)',
+        provider: 'VercelAIGateway',
+        maxTokenAllowed: 200000,
+        maxCompletionTokens: 64000,
+      },
+      {
+        name: 'openai/gpt-5',
+        label: 'GPT-5 (Vercel AI Gateway)',
+        provider: 'VercelAIGateway',
+        maxTokenAllowed: 272000,
+        maxCompletionTokens: 64000,
+      },
+      {
+        name: 'google/gemini-2.5-pro',
+        label: 'Gemini 2.5 Pro (Vercel AI Gateway)',
+        provider: 'VercelAIGateway',
+        maxTokenAllowed: 1000000,
+        maxCompletionTokens: 65536,
+      },
+    ],
+  },
   OpenRouter: {
     name: 'OpenRouter',
 
