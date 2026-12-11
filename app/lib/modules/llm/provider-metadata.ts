@@ -1066,6 +1066,26 @@ export const PROVIDER_METADATA = {
       { name: 'grok-3-mini-fast', label: 'xAI Grok 3 Mini Fast', provider: 'xAI', maxTokenAllowed: 131000 },
     ],
   },
+  Vuto: {
+    name: 'Vuto',
+
+    getApiKeyLink: 'https://vuto.ai/console/keys',
+    labelForGetApiKey: 'Get your Vuto API Key',
+
+    config: {
+      apiTokenKey: 'VUTO_API_KEY',
+    },
+
+    staticModels: [
+      {
+        name: 'vuto-2',
+        label: 'Vuto 2 (524k context)',
+        provider: 'Vuto',
+        maxTokenAllowed: 524288,
+        maxCompletionTokens: 16384,
+      },
+    ],
+  },
   'Z.ai': {
     name: 'Z.ai',
 

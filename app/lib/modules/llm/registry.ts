@@ -18,6 +18,7 @@ import OpenAIProvider from './providers/openai';
 import OpenAILikeProvider from './providers/openai-like';
 import PerplexityProvider from './providers/perplexity';
 import TogetherProvider from './providers/together';
+import VutoProvider from './providers/vuto';
 import XAIProvider from './providers/xai';
 import ZaiProvider from './providers/z-ai';
 
@@ -39,6 +40,7 @@ export {
   OpenAILikeProvider,
   PerplexityProvider,
   XAIProvider,
+  VutoProvider,
   TogetherProvider,
   LMStudioProvider,
   AmazonBedrockProvider,
