@@ -10,6 +10,7 @@ import GroqProvider from './providers/groq';
 import HuggingFaceProvider from './providers/huggingface';
 import HyperbolicProvider from './providers/hyperbolic';
 import LMStudioProvider from './providers/lmstudio';
+import MartLLMProvider from './providers/martllm';
 import MistralProvider from './providers/mistral';
 import MoonshotProvider from './providers/moonshot';
 import OllamaProvider from './providers/ollama';
@@ -41,6 +42,7 @@ export {
   XAIProvider,
   TogetherProvider,
   LMStudioProvider,
+  MartLLMProvider,
   AmazonBedrockProvider,
   GithubProvider,
   ZaiProvider,

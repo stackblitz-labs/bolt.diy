@@ -703,6 +703,47 @@ export const PROVIDER_METADATA = {
 
     staticModels: [],
   },
+  MartLLM: {
+    name: 'MartLLM',
+
+    getApiKeyLink: 'https://martllm.com/dashboard',
+
+    config: {
+      baseUrlKey: 'MARTLLM_API_BASE_URL',
+      apiTokenKey: 'MARTLLM_API_KEY',
+    },
+
+    staticModels: [
+      {
+        name: 'deepseek/deepseek-v4.1-flash',
+        label: 'DeepSeek V4.1 Flash',
+        provider: 'MartLLM',
+        maxTokenAllowed: 1048576,
+        maxCompletionTokens: 384000,
+      },
+      {
+        name: 'anthropic/claude-sonnet-4.6',
+        label: 'Claude Sonnet 4.6',
+        provider: 'MartLLM',
+        maxTokenAllowed: 1000000,
+        maxCompletionTokens: 64000,
+      },
+      {
+        name: 'z-ai/glm-5.3',
+        label: 'GLM 5.3',
+        provider: 'MartLLM',
+        maxTokenAllowed: 1000000,
+        maxCompletionTokens: 131072,
+      },
+      {
+        name: 'qwen/qwen3-coder',
+        label: 'Qwen 3 Coder',
+        provider: 'MartLLM',
+        maxTokenAllowed: 256000,
+        maxCompletionTokens: 65536,
+      },
+    ],
+  },
   Mistral: {
     name: 'Mistral',
 
