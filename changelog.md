@@ -193,7 +193,7 @@
 
 A huge thank you to our amazing new contributors! Your first contribution marks the start of an exciting journey! 🌟
 
-* 🌟 [@BurhanCantCode](https://github.com/BurhanCantCode)
+* 🌟 @BurhanCantCode
 * 🌟 [@Derek-X-Wang](https://github.com/Derek-X-Wang)
 * 🌟 [@bizrockman](https://github.com/bizrockman)
 
