@@ -4,6 +4,7 @@ import CerebrasProvider from './providers/cerebras';
 import CohereProvider from './providers/cohere';
 import DeepseekProvider from './providers/deepseek';
 import FireworksProvider from './providers/fireworks';
+import GenMagicProvider from './providers/genmagic';
 import GithubProvider from './providers/github';
 import GoogleProvider from './providers/google';
 import GroqProvider from './providers/groq';
@@ -27,6 +28,7 @@ export {
   CohereProvider,
   DeepseekProvider,
   FireworksProvider,
+  GenMagicProvider,
   GoogleProvider,
   GroqProvider,
   HuggingFaceProvider,

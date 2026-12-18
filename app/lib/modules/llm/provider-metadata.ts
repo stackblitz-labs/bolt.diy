@@ -1101,6 +1101,50 @@ export const PROVIDER_METADATA = {
       },
     ],
   },
+  GenMagic: {
+    name: 'GenMagic',
+
+    getApiKeyLink: 'https://genmagic.co/get-api-key',
+
+    config: {
+      baseUrlKey: 'GENMAGIC_API_BASE_URL',
+      apiTokenKey: 'GENMAGIC_API_KEY',
+      baseUrl: 'https://genmagic.co/api/v1',
+    },
+
+    staticModels: [
+      {
+        name: 'anthropic/claude-sonnet-5.5',
+        label: 'Claude Sonnet 5.5 (GenMagic)',
+        provider: 'GenMagic',
+        maxTokenAllowed: 200000,
+        maxCompletionTokens: 64000,
+      },
+      {
+        name: 'google/gemini-3.5-flash',
+        label: 'Gemini 3.5 Flash (GenMagic)',
+        provider: 'GenMagic',
+        maxTokenAllowed: 1000000,
+        maxCompletionTokens: 65536,
+      },
+      {
+        name: 'google/gemma-4-31b-it:free',
+        label: 'Gemma 4 31B (free)',
+        provider: 'GenMagic',
+        isFree: true,
+        maxTokenAllowed: 131072,
+        maxCompletionTokens: 32768,
+      },
+      {
+        name: 'nvidia/nemotron-3.5-super-vl:free',
+        label: 'Nemotron 3.5 Super VL (free)',
+        provider: 'GenMagic',
+        isFree: true,
+        maxTokenAllowed: 1000000,
+        maxCompletionTokens: 32768,
+      },
+    ],
+  },
 } satisfies Record<string, ProviderMetadata>;
 
 export const PROVIDER_LIST: ProviderMetadata[] = Object.values(PROVIDER_METADATA);
