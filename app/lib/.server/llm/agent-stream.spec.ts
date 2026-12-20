@@ -33,6 +33,37 @@ const collect = async <TOOLS extends ToolSet>(
 afterEach(() => vi.useRealTimers());
 
 describe('agent provider recovery', () => {
+  it('preserves provider metadata from models that expose it via the prototype', () => {
+    const base = new MockLanguageModelV4({
+      provider: 'zai.chat',
+      modelId: 'glm-5.4',
+      doStream: async () => ({
+        stream: new ReadableStream({
+          start(controller) {
+            finish(controller);
+          },
+        }),
+      }),
+    });
+
+    const model = Object.create(base);
+
+    expect(Object.keys(model)).not.toContain('provider');
+
+    for (const wrapped of [
+      withAgentStreamDeadlines(model),
+      withAgentToolCallRecovery(model, vi.fn()),
+      withAgentToolCallRecovery(withAgentStreamDeadlines(model), vi.fn()),
+    ]) {
+      if (typeof wrapped === 'string') {
+        throw new Error('Expected a wrapped model instance');
+      }
+
+      expect(wrapped.provider).toBe('zai.chat');
+      expect(wrapped.modelId).toBe('glm-5.4');
+    }
+  });
+
   it('terminates a silent stream after one retry across idle deadlines (2fde6f8)', async () => {
     vi.useFakeTimers();
 
