@@ -18,8 +18,11 @@ export function withAgentToolCallRecovery(model: LanguageModel, onRetry: () => v
 
   const normalized = wrapLanguageModel({ model, middleware: [] });
 
+  // provider/modelId may be prototype getters on provider models and are lost by object spread.
   return {
     ...normalized,
+    provider: normalized.provider,
+    modelId: normalized.modelId,
     doStream: async (params: Parameters<typeof normalized.doStream>[0]) => {
       const choice = params.toolChoice;
 
@@ -262,8 +265,11 @@ export function withAgentStreamDeadlines(model: LanguageModel, limits = DEFAULT_
 
   const normalized = wrapLanguageModel({ model, middleware: [] });
 
+  // provider/modelId may be prototype getters on provider models and are lost by object spread.
   return {
     ...normalized,
+    provider: normalized.provider,
+    modelId: normalized.modelId,
     doStream: async (params: Parameters<typeof normalized.doStream>[0]) => {
       const attempt = new AbortController();
       const signal = params.abortSignal ? AbortSignal.any([params.abortSignal, attempt.signal]) : attempt.signal;
