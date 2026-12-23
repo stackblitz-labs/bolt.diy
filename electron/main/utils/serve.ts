@@ -37,10 +37,22 @@ export async function loadServerBuild(): Promise<any> {
 // serve assets built by vite.
 export async function serveAsset(req: Request, assetsPath: string): Promise<Response | undefined> {
   const url = new URL(req.url);
-  const fullPath = path.join(assetsPath, decodeURIComponent(url.pathname));
+
+  let decodedPath: string;
+
+  try {
+    decodedPath = decodeURIComponent(url.pathname);
+  } catch {
+    console.log('Invalid URI encoding in asset path:', url.pathname);
+    return;
+  }
+
+  const resolvedAssetsPath = path.resolve(assetsPath);
+  const assetsPrefix = resolvedAssetsPath.endsWith(path.sep) ? resolvedAssetsPath : `${resolvedAssetsPath}${path.sep}`;
+  const fullPath = path.resolve(resolvedAssetsPath, `.${decodedPath}`);
   console.log('Serving asset, path:', fullPath);
 
-  if (!fullPath.startsWith(assetsPath)) {
+  if (fullPath !== resolvedAssetsPath && !fullPath.startsWith(assetsPrefix)) {
     console.log('Path is outside assets directory:', fullPath);
     return;
   }
