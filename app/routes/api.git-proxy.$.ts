@@ -41,6 +41,24 @@ const EXPOSE_HEADERS = [
   'x-redirected-url',
 ];
 
+const SENSITIVE_LOG_HEADERS = new Set([
+  'authorization',
+  'x-authorization',
+  'cookie',
+  'set-cookie',
+  'proxy-authorization',
+]);
+
+function redactHeadersForLog(headers: Headers): Record<string, string> {
+  const safe: Record<string, string> = {};
+
+  for (const [key, value] of headers) {
+    safe[key] = SENSITIVE_LOG_HEADERS.has(key) ? '[REDACTED]' : value;
+  }
+
+  return safe;
+}
+
 // Handle all HTTP methods
 export async function action({ request, params }: ActionFunctionArgs) {
   return handleProxyRequest(request, params['*']);
@@ -104,7 +122,7 @@ async function handleProxyRequest(request: Request, path: string | undefined) {
       headers.set('User-Agent', 'git/@isomorphic-git/cors-proxy');
     }
 
-    console.log('Request headers:', Object.fromEntries(headers.entries()));
+    console.log('Request headers:', redactHeadersForLog(headers));
 
     /*
      * `duplex` is required by undici/Node when streaming a request body, but it is
@@ -153,7 +171,7 @@ async function handleProxyRequest(request: Request, path: string | undefined) {
       responseHeaders.set('x-redirected-url', response.url);
     }
 
-    console.log('Response headers:', Object.fromEntries(responseHeaders.entries()));
+    console.log('Response headers:', redactHeadersForLog(responseHeaders));
 
     // Return the response with the target's body stream piped directly
     return new Response(response.body, {
