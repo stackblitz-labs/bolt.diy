@@ -58,6 +58,42 @@ export const PROVIDER_METADATA = {
       },
     ],
   },
+  BetterToken: {
+    name: 'BetterToken',
+
+    getApiKeyLink: 'https://bettertoken.ai/en/',
+
+    config: {
+      apiTokenKey: 'BETTERTOKEN_API_KEY',
+    },
+
+    staticModels: [
+      {
+        name: 'claude-sonnet-5-6',
+        label: 'Claude Sonnet 5.6 (BetterToken)',
+        provider: 'BetterToken',
+        maxTokenAllowed: 200000,
+      },
+      {
+        name: 'gpt-6.3-astra',
+        label: 'GPT-6.3 Astra (BetterToken)',
+        provider: 'BetterToken',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen (BetterToken)',
+        provider: 'BetterToken',
+        maxTokenAllowed: 128000,
+      },
+      {
+        name: 'deepseek-pro',
+        label: 'DeepSeek Pro (BetterToken)',
+        provider: 'BetterToken',
+        maxTokenAllowed: 128000,
+      },
+    ],
+  },
   Anthropic: {
     name: 'Anthropic',
 

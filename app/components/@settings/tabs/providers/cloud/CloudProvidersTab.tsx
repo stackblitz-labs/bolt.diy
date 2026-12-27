@@ -19,6 +19,7 @@ import { providerBaseUrlEnvKeys } from '~/utils/constants';
 type ProviderName =
   | 'AmazonBedrock'
   | 'Anthropic'
+  | 'BetterToken'
   | 'Cohere'
   | 'Deepseek'
   | 'Github'
@@ -37,6 +38,7 @@ type ProviderName =
 const PROVIDER_ICONS: Record<ProviderName, IconType> = {
   AmazonBedrock: FaCloud,
   Anthropic: FaBrain,
+  BetterToken: FaCloud,
   Cohere: BiChip,
   Deepseek: BiCodeBlock,
   Github: SiGithub,
@@ -55,6 +57,7 @@ const PROVIDER_ICONS: Record<ProviderName, IconType> = {
 // Update PROVIDER_DESCRIPTIONS to use the same type
 const PROVIDER_DESCRIPTIONS: Partial<Record<ProviderName, string>> = {
   Anthropic: 'Access Claude and other Anthropic models',
+  BetterToken: 'Paid multi-model AI API gateway with one OpenAI-compatible key',
   Github: 'Use OpenAI models hosted through GitHub infrastructure',
   OpenAI: 'Use GPT-4, GPT-3.5, and other OpenAI models',
 };

@@ -1,5 +1,6 @@
 import AmazonBedrockProvider from './providers/amazon-bedrock';
 import AnthropicProvider from './providers/anthropic';
+import BetterTokenProvider from './providers/bettertoken';
 import CerebrasProvider from './providers/cerebras';
 import CohereProvider from './providers/cohere';
 import DeepseekProvider from './providers/deepseek';
@@ -23,6 +24,7 @@ import ZaiProvider from './providers/z-ai';
 
 export {
   AnthropicProvider,
+  BetterTokenProvider,
   CerebrasProvider,
   CohereProvider,
   DeepseekProvider,
